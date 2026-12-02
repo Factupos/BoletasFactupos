@@ -235,7 +235,8 @@ function bdgB64urlDecodeText_(str) {
 
 /**
  * Enlace público firmado de la boleta (número + vencimiento + código de la columna H).
- * =BOLETA_ENLACE(A2; L2; H2)      o con rangos: =BOLETA_ENLACE(A2:A100; L2:L100; H2:H100)
+ * =BOLETA_ENLACE(A2; "31/12/2026"; H2)   o con una celda de fecha:  =BOLETA_ENLACE(A2; $Z$1; H2)
+ * Con rangos:  =BOLETA_ENLACE(A2:A100; $Z$1; H2:H100)   (la fecha puede ser una sola celda para todas)
  * Si después cambia el código de la columna H, este enlace queda anulado.
  * @param {number|string} numero Número de boleta (0–9999).
  * @param {Date|string} vence Fecha de vencimiento (vacía = sin vencimiento).

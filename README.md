@@ -21,9 +21,10 @@ valor actual de la columna H (sin espacios ni ceros a la izquierda). Si H está 
 **"Boleta no válida"** y no enseña ningún dato. Cambiar H anula al instante todos los enlaces anteriores.
 
 ```
-=BOLETA_ENLACE(A2; L2; H2)                   → enlace completo (L = vencimiento, vacía = sin vencimiento; H = código)
-=BOLETA_ENLACE(A2:A500; L2:L500; H2:H500)    → toda la columna de una vez
-=BOLETA_TOKEN(A2; L2; H2)                    → solo el token
+=BOLETA_ENLACE(A2; "31/12/2026"; H2)         → enlace completo (fecha de vencimiento; "" = sin vencimiento; H = código)
+=BOLETA_ENLACE(A2; $Z$1; H2)                 → misma fecha para todas, tomada de una celda (ej. Z1)
+=BOLETA_ENLACE(A2:A500; $Z$1; H2:H500)       → toda la columna de una vez
+=BOLETA_TOKEN(A2; $Z$1; H2)                  → solo el token
 ```
 
 Los enlaces del sistema anterior (`?k=`, `?n=`, `?cd=`, `?fe=`) están **desactivados**: `?k=&fe=` sin firma
@@ -70,7 +71,7 @@ El código fuente está en `apps-script/src/` (Token, Api, Enlaces, Main). `npm 
 1. En el libro: **Extensiones → Apps Script → + Archivo → Script** `EnlacesLibro` → pegar `apps-script/dist/EnlacesLibro.gs`.
    No toca la app actual (no tiene `doGet`, no lee ni descarga nada); usa la constante `SECRET_KEY` que ya existe.
 2. Propiedad del script `BDG_PAGES_URL` = la misma URL de la página.
-3. En la hoja: `=BOLETA_ENLACE(A2; L2; H2)`.
+3. En la hoja: `=BOLETA_ENLACE(A2; $Z$1; H2)` (A = número, Z1 = fecha de vencimiento, H = código).
 
 ### 3. GitHub Pages (repositorio `Boletatoyoclasicos`)
 1. Poner la URL `/exec` de BoletaAPI en `site/assets/config.js` → `API_URL`.
