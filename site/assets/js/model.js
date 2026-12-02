@@ -104,9 +104,8 @@ export function toModel(res, { pageUrl = '', shareTemplate = '' } = {}) {
       text: fillTemplate(template, {
         numero: ticket.number, nombre: ticket.found ? ticket.name : '', empresa: brand.company,
         abonos: ticket.paid > 0 ? ticket.paidText : '', saldo: ticket.due > 0 ? ticket.dueText : '',
-        estado: ticket.state === 'paid' ? '✅ Pagada en su totalidad'
-          : ticket.state === 'due' ? `💳 Saldo pendiente: ${ticket.dueText}`
-          : ticket.paid > 0 ? `💵 Abonado: ${ticket.paidText}` : '',
+        // Solo si debe algo: pagada o sin saldo numérico → la línea desaparece del mensaje.
+        estado: ticket.state === 'due' ? `💳 *Saldo pendiente:* ${ticket.dueText}` : '',
         vence: base.until, enlace: pageUrl
       }),
       url: pageUrl
@@ -140,4 +139,31 @@ export function slug(s) {
 export function canonicalUrl(href, query) {
   const u = new URL(href);
   return u.origin + u.pathname + (query ? '?' + query : '');
+}
+
+/**
+ * Datos del talón que va bajo el afiche en la imagen compartida (sin DOM).
+ * stamp = sello CANCELADO: solo con saldo exactamente 0 (misma semántica que el original).
+ */
+export function stubData(m) {
+  const t = m.ticket, s = m.security || {};
+  return {
+    number: t.number,
+    company: m.brand.company,
+    participant: t.name,
+    address: t.address,
+    phone: t.phone,
+    paid: { label: 'ABONOS', value: t.paid > 0 ? t.paidText : 'Sin abonos', tone: t.paid > 0 ? 'ok' : 'muted' },
+    due: {
+      label: 'SALDO PENDIENTE',
+      value: t.state === 'none' ? '—' : t.dueText,
+      tone: t.state === 'paid' ? 'ok' : t.state === 'due' ? 'due' : 'muted',
+      note: t.state === 'paid' ? 'Pagada en su totalidad' : ''
+    },
+    progress: t.progress,
+    stamp: t.state === 'paid',
+    fingerprint: s.fingerprint || '',
+    issuedAt: s.issuedAt || '',
+    url: (m.share && m.share.url) || ''
+  };
 }

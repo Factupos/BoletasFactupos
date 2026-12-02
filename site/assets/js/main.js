@@ -1,6 +1,6 @@
 /**
  * Orquestación: datos → vista → imagen compartible.
- * Se comparte el afiche ORIGINAL de Notificaciones!B2; sin afiche, la boleta dibujada.
+ * Se comparte el afiche de Notificaciones!B2 a tamaño real + talón de la boleta; sin afiche, la boleta dibujada.
  */
 import { loadTicket, cached, proxiedImage, proxiedImageRaw, linkQuery } from './api.js';
 import { toModel, noticeModel, canonicalUrl } from './model.js';
@@ -53,10 +53,20 @@ function ticketJob(m) {
   })();
 }
 
+/** Afiche B2 a tamaño real + talón con los datos de la boleta (y sello si está cancelada). */
+function posterTicketJob(m) {
+  const imgs = loadImages(m.brand);
+  return Promise.all([
+    loadPosterOnce(m.brand.poster), import('./ticket-stub.js'), imgs.logo,
+    import('./ticket-image.js').then((t) => t.fontsReady())
+  ]).then(([f, st, logo]) => st.buildPosterTicket(f, m, { logo }));
+}
+
 function buildImage(m) {
   const job = m.brand.poster
-    ? Promise.all([loadPosterOnce(m.brand.poster), import('./poster.js')])
-      .then(([f, p]) => p.posterShareImage(f, m.share.basename))
+    ? posterTicketJob(m)
+      .catch(() => Promise.all([loadPosterOnce(m.brand.poster), import('./poster.js')])
+        .then(([f, p]) => p.posterShareImage(f, m.share.basename)))
       .catch(() => ticketJob(m))
     : ticketJob(m);
   prepare(job, m);

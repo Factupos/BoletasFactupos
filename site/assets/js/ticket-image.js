@@ -44,7 +44,7 @@ export function fontsReady(timeout = 2500) {
 
 /* ------------------------------ Utilidades ------------------------------ */
 
-function rr(ctx, x, y, w, h, r) {
+export function rr(ctx, x, y, w, h, r) {
   const t = typeof r === 'number' ? [r, r, r, r] : r;
   ctx.beginPath();
   ctx.moveTo(x + t[0], y);
@@ -55,7 +55,7 @@ function rr(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function wrap(ctx, text, maxW, maxLines) {
+export function wrap(ctx, text, maxW, maxLines) {
   const words = String(text).split(/\s+/).filter(Boolean);
   const lines = [];
   let cur = '';
@@ -82,7 +82,7 @@ function cover(ctx, im, x, y, w, h) {
   ctx.drawImage(im, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
 }
 
-function contain(ctx, im, x, y, w, h) {
+export function contain(ctx, im, x, y, w, h) {
   const s = Math.min(w / im.naturalWidth, h / im.naturalHeight);
   const iw = im.naturalWidth * s, ih = im.naturalHeight * s;
   ctx.drawImage(im, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih);
@@ -295,7 +295,7 @@ function paint(ctx, W, m, pal, res, measureOnly) {
   return { H, cardTop: M, cardBottom, perfY, topH };
 }
 
-function spaced(ctx, text, x, y, sp, align = 'left') {
+export function spaced(ctx, text, x, y, sp, align = 'left') {
   const chars = [...text];
   const w = chars.reduce((s, c) => s + ctx.measureText(c).width, 0) + sp * (chars.length - 1);
   const prev = ctx.textAlign;
@@ -346,7 +346,7 @@ function seal(ctx, x, y, pal) {
   ctx.restore();
 }
 
-function drawQr(ctx, qr, x, y, size) {
+export function drawQr(ctx, qr, x, y, size) {
   const n = qr.getModuleCount(), cell = size / n;
   ctx.fillStyle = '#0b0f1e';
   for (let r = 0; r < n; r++) {

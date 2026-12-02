@@ -51,7 +51,7 @@ con la propiedad del script `BDG_LEGACY = si`.
 | `Notificaciones!F2` | Términos y condiciones (URL o hipervínculo) |
 | `Notificaciones!B7` | Tema 1–6 (neon, royal, candy, aurora, tropical, chrome) |
 | `Notificaciones!B8` | `No` desactiva términos |
-| `Notificaciones!B9` | **Nuevo, opcional:** mensaje al compartir (variables `{numero} {nombre} {empresa} {abonos} {saldo} {estado} {vence} {enlace}`) |
+| `Notificaciones!B9` | **Nuevo, opcional:** mensaje al compartir (variables `{numero} {nombre} {empresa} {abonos} {saldo} {estado} {vence} {enlace}`; `{estado}` solo aparece si hay saldo pendiente) |
 | `Notificaciones!AQ2` | Fecha de control del servidor (vencida = pausado) |
 | `Numero_De_Rifas` | A número · D nombre · E teléfono · F dirección · H código · L abonos · M saldo |
 

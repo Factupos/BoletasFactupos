@@ -33,7 +33,7 @@ async function viaProxy(proxyRaw) {
   return { blob: dataUrlToBlob(r.dataUrl), original: r.original !== false };
 }
 
-function decode(blob) {
+export function decode(blob) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
     const im = new Image();

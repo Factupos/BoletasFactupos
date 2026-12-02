@@ -51,7 +51,7 @@ test('modelo completo y mensaje para compartir', () => {
   assert.equal(m.brand.terms, '');
   assert.equal(m.share.filename, 'Boleta-0027-Gran-Rifa-DG.jpg');
   assert.equal(m.share.basename, 'Boleta-0027-Gran-Rifa-DG');
-  assert.equal(m.share.text, '🎟️ 0027 · Gran Rifa DG\nJuan Pérez\n💳 Saldo pendiente: $ 30.000\nhttps://u.github.io/b/?t=abc');
+  assert.equal(m.share.text, '🎟️ 0027 · Gran Rifa DG\nJuan Pérez\n💳 *Saldo pendiente:* $ 30.000\nhttps://u.github.io/b/?t=abc');
 });
 
 test('mensaje del libro (B9) tiene prioridad', () => {
@@ -81,12 +81,40 @@ test('mensaje al compartir (config.js): formal, corto y sin líneas vacías sobr
   const msg = (ticket) => toModel({ ...base, ticket: { number: '0027', found: true, name: 'Juan Pérez', ...ticket } }, { pageUrl: url, shareTemplate: tpl }).share.text;
 
   assert.equal(msg({ paid: 20000, due: 30000 }),
-    '🎟️ *Boleta N.º 0027* · TOYOCLASICOS\n👤 Juan Pérez\n💳 Saldo pendiente: $ 30.000\n\n' +
+    '🎟️ *Boleta N.º 0027* · TOYOCLASICOS\n👤 Juan Pérez\n💳 *Saldo pendiente:* $ 30.000\n\n' +
     'Puedes comprobar que es original en este enlace:\n' + url + '\n\n¡Gracias por participar y mucha suerte! 🍀');
-  assert.match(msg({ paid: 50000, due: 0 }), /\n✅ Pagada en su totalidad\n/);
-  assert.match(msg({ paid: 15000, due: null }), /\n💵 Abonado: \$ 15\.000\n/);
+  // el saldo solo aparece si debe algo: pagada o solo abonos → sin línea de estado
+  for (const t of [{ paid: 50000, due: 0 }, { paid: 15000, due: null }]) {
+    const m = msg(t);
+    assert.doesNotMatch(m, /Saldo|Pagada|Abonado/);
+    assert.match(m, /👤 Juan Pérez\n\nPuedes comprobar/);
+  }
   // sin abonos ni saldo: la línea de estado desaparece, sin dejar huecos dobles
   const none = msg({ paid: null, due: null });
   assert.doesNotMatch(none, /\n\n\n/);
   assert.match(none, /👤 Juan Pérez\n\nPuedes comprobar/);
+});
+
+test('talón de la imagen: datos y sello CANCELADO solo con saldo 0', async () => {
+  const { stubData } = await import('../site/assets/js/model.js');
+  const mk = (ticket) => stubData(toModel({ status: 'ok', brand: { company: 'TOYOCLASICOS' },
+    ticket: { number: '0027', found: true, name: 'Juan Pérez', phone: '311', address: 'Calle 10', ...ticket },
+    security: { fingerprint: 'AAAA-BBBB', issuedAt: '2026-12-01 10:00:00' } }, { pageUrl: 'https://x/?t=1' }));
+  const paid = mk({ paid: 50000, due: 0 });
+  assert.equal(paid.stamp, true);
+  assert.equal(paid.due.tone, 'ok');
+  assert.equal(paid.due.note, 'Pagada en su totalidad');
+  assert.equal(paid.paid.value, money(50000));
+  assert.equal(paid.url, 'https://x/?t=1');
+  const due = mk({ paid: 20000, due: 30000 });
+  assert.equal(due.stamp, false);
+  assert.equal(due.due.tone, 'due');
+  assert.equal(due.due.value, money(30000));
+  assert.equal(due.progress.pct, 40);
+  const none = mk({ paid: null, due: null, name: '', phone: '', address: '' });
+  assert.equal(none.stamp, false);
+  assert.equal(none.paid.value, 'Sin abonos');
+  assert.equal(none.due.value, '—');
+  assert.equal(none.participant, 'Sin datos');
+  assert.equal(mk({ paid: 1, due: -5 }).stamp, false, 'saldo negativo no es cancelado');
 });

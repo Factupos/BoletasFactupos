@@ -8,7 +8,7 @@ const VERSION = 'bdg-v1';
 const SHELL = [
   './', 'index.html', 'assets/app.css', 'assets/config.js', 'assets/boot.js',
   'assets/js/main.js', 'assets/js/api.js', 'assets/js/model.js', 'assets/js/view.js',
-  'assets/js/themes.js', 'assets/js/share.js', 'assets/js/poster.js', 'assets/js/ticket-image.js', 'assets/js/vendor/qrcode.js',
+  'assets/js/themes.js', 'assets/js/share.js', 'assets/js/poster.js', 'assets/js/ticket-stub.js', 'assets/js/ticket-image.js', 'assets/js/vendor/qrcode.js',
   'assets/img/icon.svg'
 ];
 
