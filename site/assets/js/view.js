@@ -88,6 +88,7 @@ export function renderTicket(m) {
   setText('sNum', t.number);
   setText('sFp', m.security.fingerprint || '----');
   setText('sIssued', m.security.issuedAt || '----');
+  setText('sNonce', m.security.nonce || '----');
   setText('sUntil', m.until || 'Sin vencimiento');
   $('termsBtn').hidden = !m.brand.terms;
   $('actions').hidden = false;
@@ -197,9 +198,15 @@ export function initViewer() {
   closeOnBackdrop(v);
   v.addEventListener('close', () => { scale = 1; img.style.width = ''; body.classList.remove('is-zoomed'); });
   return {
-    open(url, title) {
+    /** fallback(): promesa con data URL (proxy del servidor) si la imagen no carga directo, como el original. */
+    open(url, title, fallback) {
       setText('viewerTitle', title);
       img.alt = title;
+      img.onerror = !fallback ? null : () => {
+        img.onerror = null;
+        fallback().then((dataUrl) => { img.src = dataUrl; })
+          .catch(() => toast('No se pudo cargar la imagen. Intenta de nuevo en unos minutos.', 4000));
+      };
       if (img.getAttribute('src') !== url) img.src = url;
       openDialog(v);
     }

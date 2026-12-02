@@ -79,9 +79,9 @@ async function retry() {
 function initUi() {
   initShare();
   viewer = initViewer();
-  const poster = () => model && viewer.open(model.brand.poster, 'Premios');
+  const poster = () => model && viewer.open(model.brand.poster, 'Premios', () => proxiedImage('poster'));
   $('posterBtn').addEventListener('click', poster);
-  $('termsBtn').addEventListener('click', () => model && viewer.open(model.brand.terms, 'Términos y condiciones'));
+  $('termsBtn').addEventListener('click', () => model && viewer.open(model.brand.terms, 'Términos y condiciones', () => proxiedImage('terms')));
   const sec = $('secDialog');
   closeOnBackdrop(sec);
   $('seal').addEventListener('click', () => openDialog(sec));

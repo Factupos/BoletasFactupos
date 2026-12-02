@@ -91,6 +91,7 @@ export function toModel(res, { pageUrl = '', shareTemplate = '' } = {}) {
     verified: s.verified === true,
     fingerprint: clean(s.fingerprint),
     issuedAt: clean(s.issuedAt),
+    nonce: clean(s.nonce),
     issuedEpoch: num(s.issuedEpoch)
   };
   const template = brand.shareText || shareTemplate;
