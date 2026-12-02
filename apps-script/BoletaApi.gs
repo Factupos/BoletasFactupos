@@ -1,0 +1,634 @@
+/**
+ * ============================================================================
+ *  BoletasDG · API JSON para la página pública (GitHub Pages)
+ * ============================================================================
+ *  Archivo autocontenido (prefijo bdg / BDG_). Se añade al proyecto de Apps
+ *  Script existente SIN modificar su lógica:
+ *
+ *    function doGet(e) {
+ *      if (e && e.parameter && e.parameter.api) return bdgHandleApi(e);   // ← única línea nueva
+ *      ...código actual...
+ *    }
+ *
+ *  O en un proyecto nuevo:   function doGet(e) { return bdgHandleApi(e); }
+ *
+ *  Seguridad:
+ *   - El ID del libro y la clave HMAC NUNCA salen del servidor. La respuesta
+ *     JSON solo contiene los datos visibles de la boleta.
+ *   - Clave: Script Property SECRET_KEY (recomendado) o la constante global
+ *     SECRET_KEY del proyecto actual (compatibilidad con enlaces antiguos).
+ *   - Libro: Script Property SPREADSHEET_ID, o la constante global
+ *     SPREADSHEET_ID, o el libro contenedor.
+ *
+ *  Token nuevo (?t=, 22 caracteres): número + vencimiento cifrados y firmados
+ *  con HMAC-SHA256 (construcción SIV: el número no es legible ni falsificable).
+ * ============================================================================
+ */
+
+var BDG_CFG = {
+  TZ: 'America/Bogota',
+  SHEET_TICKETS: 'Numero_De_Rifas',
+  SHEET_NOTIF: 'Notificaciones',
+  SHEET_CONF: 'Configuracion',
+  // URL pública de la página. Preferible definirla en Script Property BDG_PAGES_URL.
+  PAGES_URL: '',
+  THEMES: ['neon', 'royal', 'candy', 'aurora', 'tropical', 'chrome'],
+  TTL_CONFIG: 120,      // s · configuración del negocio (logo, nombre, tema, AQ2…)
+  TTL_ROW: 21600,       // s · índice número → fila (se verifica en cada lectura)
+  TTL_IMG: 21600,       // s · imágenes del proxy
+  IMG_MAX_BYTES: 4 * 1024 * 1024,
+  TOKEN_VERSION: 1,
+  TAG_BYTES: 10,        // 80 bits de firma: imposible de adivinar por fuerza bruta en línea
+  DAY0: Date.UTC(2000, 0, 1),
+  DEV_LOCALHOST: false  // solo pruebas locales: permite imágenes http://localhost
+};
+
+/* ============================== Entrada HTTP =============================== */
+
+/** Punto de entrada: devuelve JSON. Nunca expone detalles internos. */
+function bdgHandleApi(e) {
+  var params = (e && e.parameter) || {};
+  var out;
+  try {
+    out = params.img ? bdgImageProxy_(String(params.img)) : bdgResolve_(params);
+  } catch (err) {
+    try { Logger.log('bdgHandleApi: ' + (err && err.stack || err)); } catch (_) {}
+    out = { status: 'error', message: 'No pudimos mostrar la boleta. Intenta de nuevo en unos minutos.' };
+  }
+  out.v = 1;
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ============================ Resolución de boleta ========================= */
+
+function bdgResolve_(params) {
+  var cfg = bdgConfig_();
+  var brand = bdgBrand_(cfg);
+  var today = bdgToday_();
+
+  // 0) Control general del servidor (Notificaciones!AQ2)
+  var gate = bdgGate_(cfg, today);
+  if (!gate.allow) {
+    return { status: 'paused', brand: brand, message: gate.reason, today: bdgIso_(today), until: gate.until === null ? null : bdgIso_(gate.until) };
+  }
+
+  // 1) Identificar boleta y vencimiento según el tipo de enlace
+  var id = bdgIdentify_(params);
+  if (id.error) return { status: 'invalid', brand: brand, message: id.error };
+
+  // 2) Vencimiento (si el enlace lo trae)
+  if (id.until !== null && id.until !== undefined && today > id.until) {
+    return {
+      status: 'expired', brand: brand,
+      message: 'Esta boleta ya no está disponible',
+      today: bdgIso_(today), until: bdgIso_(id.until)
+    };
+  }
+
+  // 3) Datos de la boleta
+  var row = id.row || bdgFindTicket_(id.numero);
+  if (id.cd !== undefined) {
+    // Ruta heredada ?cd=: el código debe coincidir con la columna H (sin ceros a la izquierda)
+    var expected = String(row && row[7] !== undefined ? row[7] : '').trim().replace(/^0+/, '');
+    if (!expected || String(id.cd).replace(/^0+/, '') !== expected) {
+      return { status: 'invalid', brand: brand, message: 'La boleta ya ha finalizado' };
+    }
+  }
+
+  var ticket = bdgTicketFromRow_(id.numero, row);
+  return {
+    status: 'ok',
+    brand: brand,
+    ticket: ticket,
+    until: id.until === null || id.until === undefined ? null : bdgIso_(id.until),
+    today: bdgIso_(today),
+    security: bdgProof_(ticket.number, row ? String(row[7] || '') : '')
+  };
+}
+
+/**
+ * Determina número (normalizado a 4 dígitos) y vencimiento (días desde 2000-01-01 | null).
+ *  - ?t=TOKEN                 → formato nuevo (recomendado)
+ *  - ?k=HMAC&fe=… | ?k=HMAC&cd=…   → enlaces heredados
+ *  - ?n=NUM&cd=…              → heredado; ?n=NUM&fe=… NO se acepta (sería falsificable)
+ */
+function bdgIdentify_(params) {
+  var t = String(params.t || '').trim();
+  if (t) {
+    var dec = bdgTokenDecode_(t);
+    if (!dec) return { error: 'Enlace inválido o alterado.' };
+    var norm = bdgNorm_(dec.numero);
+    if (!norm) return { error: 'Enlace inválido.' };
+    return { numero: norm, until: dec.until };
+  }
+
+  var k = String(params.k || params.code || '').trim();
+  var nRaw = params.boleta || params.numeroDeBoleta || params.n || '';
+  var cd = String(params.CD || params.cd || params.Cd || '').trim();
+  var fe = String(params.fe || params.FE || params.exp || params.v || '').trim();
+  var numero = '';
+
+  if (k) {
+    numero = bdgLegacyNumberFromK_(k);
+    if (!numero) return { error: 'La boleta ya ha finalizado' };
+  } else if (nRaw) {
+    numero = bdgNorm_(nRaw);
+    if (!numero) return { error: 'Enlace inválido.' };
+    if (!cd) return { error: 'Enlace inválido o incompleto: falta código de verificación.' };
+  } else {
+    return { error: 'Enlace inválido o incompleto.' };
+  }
+
+  if (cd) return { numero: numero, until: null, cd: cd };
+  if (fe) {
+    var until = bdgLegacyParseFe_(fe);
+    if (until === null) return { error: 'Enlace inválido (vencimiento no reconocido).' };
+    return { numero: numero, until: until };
+  }
+  return { error: 'Enlace inválido o incompleto: falta código de verificación.' };
+}
+
+function bdgTicketFromRow_(numero, row) {
+  if (!row) {
+    return { number: numero, found: false, name: '', phone: '', address: '', paid: null, due: null };
+  }
+  return {
+    number: bdgNorm_(row[0]) || numero,
+    found: true,
+    name: bdgStr_(row[3]),
+    phone: bdgStr_(row[4]),
+    address: bdgStr_(row[5]),
+    paid: bdgAmount_(row[11]),
+    due: bdgAmount_(row[12])
+  };
+}
+
+/* ============================== Lectura del libro ========================== */
+
+function bdgSs_() {
+  if (bdgSs_.v) return bdgSs_.v;
+  var id = bdgProp_('SPREADSHEET_ID') || (typeof SPREADSHEET_ID !== 'undefined' ? SPREADSHEET_ID : '');
+  bdgSs_.v = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+  return bdgSs_.v;
+}
+
+function bdgProp_(name) {
+  bdgProp_.c = bdgProp_.c || {};
+  if (name in bdgProp_.c) return bdgProp_.c[name];
+  var v = null;
+  try { v = PropertiesService.getScriptProperties().getProperty(name); } catch (e) {}
+  bdgProp_.c[name] = v || '';
+  return bdgProp_.c[name];
+}
+
+function bdgSecret_() {
+  var k = bdgProp_('SECRET_KEY') || (typeof SECRET_KEY !== 'undefined' ? SECRET_KEY : '');
+  if (!k) throw new Error('SECRET_KEY no configurada');
+  return k;
+}
+
+function bdgCache_() {
+  if (bdgCache_.v !== undefined) return bdgCache_.v;
+  try { bdgCache_.v = CacheService.getScriptCache(); } catch (e) { bdgCache_.v = null; }
+  return bdgCache_.v;
+}
+
+/** Configuración del negocio, cacheada TTL_CONFIG segundos (una sola ida al libro). */
+function bdgConfig_() {
+  if (bdgConfig_.v) return bdgConfig_.v;
+  var cache = bdgCache_(), key = 'bdg:cfg:v1';
+  if (cache) {
+    var hit = cache.get(key);
+    if (hit) { try { bdgConfig_.v = JSON.parse(hit); return bdgConfig_.v; } catch (e) {} }
+  }
+  var ss = bdgSs_();
+  var cfg = { company: '', poster: '', logo: '', hero: '', terms: '', theme: BDG_CFG.THEMES[0], shareText: '', gate: '' };
+
+  var conf = ss.getSheetByName(BDG_CFG.SHEET_CONF);
+  if (conf) cfg.company = bdgStr_(conf.getRange('B2').getValue());
+
+  var notif = ss.getSheetByName(BDG_CFG.SHEET_NOTIF);
+  if (notif) {
+    var v = notif.getRange('B2:F9').getValues();      // una lectura: fila 2 (imágenes) + B7:B9 (opciones)
+    cfg.poster = bdgImgUrl_(v[0][0]);                 // B2 afiche / premios
+    cfg.logo = bdgImgUrl_(v[0][2]);                   // D2 logo
+    cfg.hero = bdgImgUrl_(v[0][3]);                   // E2 encabezado
+    var n = parseInt(String(v[5][0]).replace(/[^\d]/g, ''), 10);         // B7 tema 1..6
+    if (n >= 1 && n <= BDG_CFG.THEMES.length) cfg.theme = BDG_CFG.THEMES[n - 1];
+    var termsOn = String(v[6][0] || '').trim().toLowerCase() !== 'no'; // B8 "No" desactiva términos
+    cfg.shareText = bdgStr_(v[7][0]).slice(0, 600);                    // B9 mensaje al compartir (opcional)
+    if (termsOn) {
+      var f2 = bdgStr_(v[0][4]);
+      if (!/^https?:\/\//i.test(f2)) {
+        try { var rich = notif.getRange('F2').getRichTextValue(); if (rich && rich.getLinkUrl()) f2 = String(rich.getLinkUrl()).trim(); } catch (e) {}
+      }
+      cfg.terms = bdgImgUrl_(f2, true);
+    }
+    var aq2 = notif.getRange('AQ2').getValue();
+    if (aq2 !== '' && aq2 !== null && aq2 !== undefined) {
+      var d = bdgParseDate_(aq2, true);
+      cfg.gate = d === null ? 'invalid' : d;
+    }
+  }
+  if (cache) { try { cache.put(key, JSON.stringify(cfg), BDG_CFG.TTL_CONFIG); } catch (e) {} }
+  bdgConfig_.v = cfg;
+  return cfg;
+}
+
+/** Solo lo que la página necesita mostrar. */
+function bdgBrand_(cfg) {
+  return {
+    company: cfg.company || 'RIFAS',
+    logo: cfg.logo, hero: cfg.hero, poster: cfg.poster, terms: cfg.terms,
+    theme: cfg.theme, shareText: cfg.shareText
+  };
+}
+
+function bdgGate_(cfg, today) {
+  if (cfg.gate === '' || cfg.gate === null || cfg.gate === undefined) return { allow: true, until: null };
+  if (cfg.gate === 'invalid') return { allow: false, until: null, reason: 'Servidor pausado temporalmente' };
+  return cfg.gate >= today ? { allow: true, until: cfg.gate } : { allow: false, until: cfg.gate, reason: 'Servidor pausado' };
+}
+
+/** Fila A..M de la boleta, o null. Índice número→fila cacheado y verificado en cada lectura. */
+function bdgFindTicket_(norm) {
+  if (!norm) return null;
+  var sheet = bdgSs_().getSheetByName(BDG_CFG.SHEET_TICKETS);
+  if (!sheet) return null;
+  var cache = bdgCache_(), key = 'bdg:row:' + norm;
+  var r = cache ? Number(cache.get(key)) : 0;
+  if (r >= 2) {
+    var row = sheet.getRange(r, 1, 1, 13).getValues()[0];
+    if (bdgNorm_(row[0]) === norm) return row;       // el índice sigue siendo válido
+  }
+  var cell = sheet.getRange('A2:A').createTextFinder(norm).matchEntireCell(true).findNext();
+  if (!cell) return null;
+  r = cell.getRow();
+  if (cache) { try { cache.put(key, String(r), BDG_CFG.TTL_ROW); } catch (e) {} }
+  return sheet.getRange(r, 1, 1, 13).getValues()[0];
+}
+
+/* ================================ Token nuevo ============================== */
+
+/**
+ * Formato (16 bytes → 22 caracteres base64url):
+ *   claro  = [versión, n2, n1, n0, d1, d0]   n = número (24 bits), d = días desde 2000-01-01 (0 = sin vencimiento)
+ *   firma  = HMAC(clave|tag, hex(claro))[0..10]
+ *   flujo  = HMAC(clave|enc, hex(firma))[0..6]
+ *   token  = base64url( (claro XOR flujo) ‖ firma )
+ */
+function bdgTokenEncode_(numero, untilDays) {
+  var n = Number(numero), d = untilDays === null || untilDays === undefined ? 0 : Number(untilDays);
+  if (!(n >= 0 && n <= 0xFFFFFF && n % 1 === 0)) throw new Error('Número fuera de rango');
+  if (!(d >= 0 && d <= 0xFFFF && d % 1 === 0)) throw new Error('Fecha fuera de rango');
+  var plain = [BDG_CFG.TOKEN_VERSION, (n >>> 16) & 255, (n >>> 8) & 255, n & 255, (d >>> 8) & 255, d & 255];
+  var key = bdgSecret_();
+  var tag = bdgHexToBytes_(bdgHmacHex_(key + '|bdg-tag-v1', bdgBytesToHex_(plain))).slice(0, BDG_CFG.TAG_BYTES);
+  var ks = bdgHexToBytes_(bdgHmacHex_(key + '|bdg-enc-v1', bdgBytesToHex_(tag)));
+  var out = [];
+  for (var i = 0; i < plain.length; i++) out.push(plain[i] ^ ks[i]);
+  return bdgB64urlEncode_(out.concat(tag));
+}
+
+/** → { numero, until (días | null) } o null si el token es inválido o fue alterado. */
+function bdgTokenDecode_(token) {
+  if (!/^[A-Za-z0-9_-]{22}$/.test(token)) return null;
+  var b = bdgB64urlDecode_(token);
+  if (!b || b.length !== 6 + BDG_CFG.TAG_BYTES) return null;
+  var key = bdgSecret_();
+  var tag = b.slice(6);
+  var ks = bdgHexToBytes_(bdgHmacHex_(key + '|bdg-enc-v1', bdgBytesToHex_(tag)));
+  var plain = [];
+  for (var i = 0; i < 6; i++) plain.push(b[i] ^ ks[i]);
+  if (plain[0] !== BDG_CFG.TOKEN_VERSION) return null;
+  var expected = bdgHmacHex_(key + '|bdg-tag-v1', bdgBytesToHex_(plain)).slice(0, BDG_CFG.TAG_BYTES * 2);
+  if (!bdgCtEq_(expected, bdgBytesToHex_(tag))) return null;
+  var d = (plain[4] << 8) | plain[5];
+  return { numero: (plain[1] << 16) | (plain[2] << 8) | plain[3], until: d === 0 ? null : d };
+}
+
+/* ============================ Enlaces heredados ============================ */
+
+/** ?k= (HMAC hex del número de 4 dígitos) → número. Caché verificada con HMAC. */
+function bdgLegacyNumberFromK_(k) {
+  k = String(k).toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(k)) return '';
+  var key = bdgSecret_(), cache = bdgCache_(), ck = 'bdg:k:' + k;
+  var hit = cache ? cache.get(ck) : null;
+  if (hit && bdgCtEq_(bdgHmacHex_(key, hit), k)) return hit;
+  var sheet = bdgSs_().getSheetByName(BDG_CFG.SHEET_TICKETS);
+  if (!sheet || sheet.getLastRow() < 2) return '';
+  var col = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).getValues();
+  for (var i = 0; i < col.length; i++) {
+    var norm = bdgNorm_(col[i][0]);
+    if (norm && bdgHmacHex_(key, norm) === k) {
+      if (cache) { try { cache.put(ck, norm, BDG_CFG.TTL_ROW); } catch (e) {} }
+      return norm;
+    }
+  }
+  return '';
+}
+
+/** ?fe= heredado: "base64url.firmaHex" (verificada) o fecha simple/base64. → días | null */
+function bdgLegacyParseFe_(raw) {
+  var s = String(raw || '').trim();
+  var dot = s.indexOf('.');
+  if (dot > 0 && dot < s.length - 1) {
+    var payload = s.slice(0, dot), sig = s.slice(dot + 1).toLowerCase().replace(/[^0-9a-f]/g, '');
+    if (sig.length < 32) return null;
+    var expected = bdgHmacHex_(bdgSecret_(), payload);
+    if (expected.length !== sig.length || !bdgCtEq_(expected, sig)) return null;
+    return bdgParseDate_(bdgB64urlDecodeText_(payload), false);
+  }
+  if (!/^\d+$/.test(s) && /^[A-Za-z0-9\-_]+={0,2}$/.test(s)) {
+    var d2 = bdgParseDate_(bdgB64urlDecodeText_(s), false);
+    if (d2 !== null) return d2;
+  }
+  return bdgParseDate_(s, false);
+}
+
+/* ============================== Sello de autenticidad ====================== */
+
+function bdgProof_(numero, codigo) {
+  var now = new Date();
+  var nonce = Utilities.getUuid().replace(/-/g, '').slice(0, 16).toUpperCase();
+  var sig = bdgHmacHex_(bdgSecret_(), [numero, codigo, String(now.getTime()), nonce].join('|')).toUpperCase();
+  return {
+    verified: true,
+    issuedAt: Utilities.formatDate(now, BDG_CFG.TZ, 'yyyy-MM-dd HH:mm:ss'),
+    issuedEpoch: now.getTime(),
+    nonce: nonce.slice(0, 8),
+    fingerprint: sig.slice(0, 16).match(/.{1,4}/g).join('-'),
+    visualKey: sig.slice(16, 28)
+  };
+}
+
+/* ============================== Proxy de imágenes ========================== */
+
+/**
+ * Devuelve logo/hero/poster/terms como data URL para dibujarlos en el canvas de la
+ * imagen compartible cuando el origen no permite CORS. La URL sale SOLO del libro.
+ */
+function bdgImageProxy_(name) {
+  var map = { logo: 'logo', hero: 'hero', poster: 'poster', terms: 'terms' };
+  if (!map[name]) return { status: 'invalid' };
+  var url = bdgConfig_()[map[name]];
+  if (!bdgHttpsOk_(url)) return { status: 'empty' };
+  var cache = bdgCache_();
+  var base = 'bdg:img:' + name + ':' + bdgHmacHex_('img', url).slice(0, 16);
+  if (cache) {
+    var meta = cache.get(base);
+    if (meta) {
+      var count = Number(meta), keys = [];
+      for (var i = 0; i < count; i++) keys.push(base + ':' + i);
+      var parts = cache.getAll(keys), s = '';
+      for (var j = 0; j < count; j++) { if (!parts[keys[j]]) { s = null; break; } s += parts[keys[j]]; }
+      if (s) return { status: 'ok', dataUrl: s };
+    }
+  }
+  var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true, headers: { Accept: 'image/avif,image/webp,image/png,image/jpeg,image/*' } });
+  if (res.getResponseCode() !== 200) return { status: 'unavailable' };
+  var blob = res.getBlob();
+  var type = String(blob.getContentType() || '').split(';')[0].toLowerCase();
+  if (!/^image\/(png|jpeg|gif|webp|avif)$/.test(type)) return { status: 'unavailable' };
+  var bytes = blob.getBytes();
+  if (bytes.length > BDG_CFG.IMG_MAX_BYTES) return { status: 'too-large' };
+  var dataUrl = 'data:' + type + ';base64,' + Utilities.base64Encode(bytes);
+  if (cache) {
+    try {
+      var CH = 90000, put = {}, n = Math.ceil(dataUrl.length / CH);
+      if (n <= 60) {
+        for (var p = 0; p < n; p++) put[base + ':' + p] = dataUrl.slice(p * CH, (p + 1) * CH);
+        cache.putAll(put, BDG_CFG.TTL_IMG);
+        cache.put(base, String(n), BDG_CFG.TTL_IMG);
+      }
+    } catch (e) {}
+  }
+  return { status: 'ok', dataUrl: dataUrl };
+}
+
+/* ============================ Funciones de hoja ============================ */
+
+/**
+ * Enlace público firmado de la boleta.
+ * =BOLETA_ENLACE(A2; L2)      o con rangos: =BOLETA_ENLACE(A2:A100; L2:L100)
+ * @param {number|string} numero Número de boleta (0–9999).
+ * @param {Date|string} vence Fecha de vencimiento (vacía = sin vencimiento).
+ * @return Enlace listo para enviar.
+ * @customfunction
+ */
+function BOLETA_ENLACE(numero, vence) {
+  var base = bdgProp_('BDG_PAGES_URL') || BDG_CFG.PAGES_URL;
+  if (!base) return 'Configura BDG_PAGES_URL';
+  base = base.replace(/[?#].*$/, '');
+  return bdgMap2_(numero, vence, function (n, f) {
+    var t = BOLETA_TOKEN(n, f);
+    return /^[A-Za-z0-9_-]{22}$/.test(t) ? base + '?t=' + t : t;
+  });
+}
+
+/**
+ * Solo el token (?t=) de la boleta.
+ * @param {number|string} numero Número de boleta.
+ * @param {Date|string} vence Fecha de vencimiento (vacía = sin vencimiento).
+ * @customfunction
+ */
+function BOLETA_TOKEN(numero, vence) {
+  return bdgMap2_(numero, vence, function (n, f) {
+    if (n === '' || n === null || n === undefined) return '';
+    var norm = bdgNorm_(n);
+    if (!norm) return 'Número inválido';
+    var d = null;
+    if (f !== '' && f !== null && f !== undefined) {
+      d = bdgParseDate_(f, false, true);
+      if (d === null) return 'Fecha inválida';
+    }
+    return bdgTokenEncode_(Number(norm), d);
+  });
+}
+
+/** Aplica fn a valores sueltos o a rangos (columna) en paralelo. */
+function bdgMap2_(a, b, fn) {
+  if (Array.isArray(a)) {
+    return a.map(function (row, i) {
+      var bv = Array.isArray(b) ? (b[i] ? b[i][0] : '') : b;
+      return [fn(Array.isArray(row) ? row[0] : row, bv)];
+    });
+  }
+  return fn(a, Array.isArray(b) ? b[0][0] : b);
+}
+
+/** Ejecutar a mano tras cambiar logo, nombre, tema, AQ2… para verlo al instante. */
+function bdgLimpiarCache() {
+  var c = bdgCache_();
+  if (c) c.remove('bdg:cfg:v1');
+  return 'Caché de configuración limpiada';
+}
+
+/** Prueba manual desde el editor: genera un enlace y lo resuelve. */
+function bdgPrueba() {
+  var t = BOLETA_TOKEN('1', '31/12/2099');
+  Logger.log('Token: ' + t);
+  Logger.log(JSON.stringify(bdgResolve_({ t: t }), null, 2));
+}
+
+/* ================================ Utilidades =============================== */
+
+function bdgStr_(v) { return v === null || v === undefined ? '' : String(v).trim(); }
+
+/** Número de boleta a 4 dígitos ("0427") o "" (igual que el sistema actual). */
+function bdgNorm_(raw) {
+  if (raw === null || raw === undefined) return '';
+  var cleaned = String(raw).replace(/[^\d]/g, '');
+  if (!cleaned) return '';
+  var n = parseInt(cleaned, 10);
+  if (isNaN(n) || n < 0 || n > 9999) return '';
+  return ('0000' + n).slice(-4);
+}
+
+/** Importe a entero. null = ausente; -1 = negativo / no interpretable como deuda. */
+function bdgAmount_(v) {
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'number') return isFinite(v) ? (v < 0 ? -1 : Math.round(v)) : null;
+  var s = String(v).trim();
+  if (!s) return null;
+  if (/^-/.test(s)) return -1;
+  s = s.replace(/[.,]\d{1,2}$/, '');
+  var d = s.replace(/[^\d]/g, '');
+  return d ? Number(d) : null;
+}
+
+/** Imagen: https/http normal; enlaces de Drive → endpoint de miniatura (carga como imagen). */
+function bdgImgUrl_(raw, httpsOnly) {
+  var s = bdgStr_(raw);
+  if (!/^https?:\/\//i.test(s)) return '';
+  var drive = s.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/i) ||
+              (/drive\.google\.com/i.test(s) && s.match(/[?&]id=([A-Za-z0-9_-]+)/i));
+  if (drive) return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(drive[1]) + '&sz=w1600';
+  if (httpsOnly && !bdgHttpsOk_(s)) return '';
+  return s;
+}
+
+function bdgHttpsOk_(u) {
+  return /^https:\/\//i.test(u) || (BDG_CFG.DEV_LOCALHOST === true && /^http:\/\/localhost[:/]/i.test(u));
+}
+
+/* ---- Fechas como días enteros desde 2000-01-01 (sin problemas de zona horaria) ---- */
+
+function bdgDays_(y, m, d) {
+  if (!(y >= 2000 && y <= 2179 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
+  var t = new Date(Date.UTC(y, m - 1, d));
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) return null;
+  return Math.round((t.getTime() - BDG_CFG.DAY0) / 864e5);
+}
+
+function bdgIso_(days) {
+  var t = new Date(BDG_CFG.DAY0 + days * 864e5);
+  return t.getUTCFullYear() + '-' + ('0' + (t.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + t.getUTCDate()).slice(-2);
+}
+
+function bdgToday_() {
+  var p = Utilities.formatDate(new Date(), BDG_CFG.TZ, 'yyyy-MM-dd').split('-');
+  return bdgDays_(+p[0], +p[1], +p[2]);
+}
+
+/**
+ * Fecha → días | null.
+ * Acepta Date, número de serie de Sheets, "yyyy-mm-dd", "d/m/yyyy", "ddmmyyyy".
+ * dayFirst: para "a/b/yyyy" ambiguo, true = día/mes (Colombia); false = regla histórica (mes/día).
+ */
+function bdgParseDate_(raw, legacySheet, dayFirst) {
+  if (Object.prototype.toString.call(raw) === '[object Date]') {
+    if (isNaN(raw.getTime())) return null;
+    var p = Utilities.formatDate(raw, BDG_CFG.TZ, 'yyyy-MM-dd').split('-');
+    return bdgDays_(+p[0], +p[1], +p[2]);
+  }
+  if (typeof raw === 'number' && raw > 20000 && raw < 120000) {           // serie de Sheets
+    return bdgParseDate_(new Date(Date.UTC(1899, 11, 30) + Math.round(raw) * 864e5 + 12 * 36e5), legacySheet, dayFirst);
+  }
+  var s = bdgStr_(raw);
+  if (!s) return null;
+  var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return bdgDays_(+m[1], +m[2], +m[3]);
+  m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
+  if (m) {
+    var a = +m[1], b = +m[2], y = +m[3];
+    if (a > 12) return bdgDays_(y, b, a);
+    if (b > 12) return bdgDays_(y, a, b);
+    return dayFirst ? bdgDays_(y, b, a) : bdgDays_(y, a, b);
+  }
+  if (!legacySheet && /^\d{7,8}$/.test(s)) {                               // ddmmyyyy / dmmyyyy
+    var year = +s.slice(-4), pre = s.slice(0, -4), day, month;
+    if (pre.length === 4) { day = +pre.slice(0, 2); month = +pre.slice(2); }
+    else {
+      var dd = +pre.slice(0, 2), m1 = +pre.slice(2);
+      if (dd >= 1 && dd <= 31 && m1 >= 1 && m1 <= 12) { day = dd; month = m1; }
+      else { day = +pre.slice(0, 1); month = +pre.slice(1); }
+    }
+    return bdgDays_(year, month, day);
+  }
+  var dt = new Date(s);
+  return isNaN(dt.getTime()) ? null : bdgParseDate_(dt, legacySheet, dayFirst);
+}
+
+/* ---- Criptografía y codificación (JS puro salvo el HMAC de Apps Script) ---- */
+
+function bdgHmacHex_(key, message) {
+  var sig = Utilities.computeHmacSha256Signature(String(message), String(key));
+  var hex = '';
+  for (var i = 0; i < sig.length; i++) { var v = sig[i] & 255; hex += (v < 16 ? '0' : '') + v.toString(16); }
+  return hex;
+}
+
+function bdgCtEq_(a, b) {
+  a = String(a); b = String(b);
+  if (a.length !== b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function bdgBytesToHex_(b) {
+  var s = '';
+  for (var i = 0; i < b.length; i++) s += ((b[i] & 255) < 16 ? '0' : '') + (b[i] & 255).toString(16);
+  return s;
+}
+
+function bdgHexToBytes_(h) {
+  var out = [];
+  for (var i = 0; i + 1 < h.length; i += 2) out.push(parseInt(h.substr(i, 2), 16));
+  return out;
+}
+
+var BDG_B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+function bdgB64urlEncode_(bytes) {
+  var s = '', i;
+  for (i = 0; i + 2 < bytes.length; i += 3) {
+    var n = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
+    s += BDG_B64[n >> 18 & 63] + BDG_B64[n >> 12 & 63] + BDG_B64[n >> 6 & 63] + BDG_B64[n & 63];
+  }
+  var rest = bytes.length - i;
+  if (rest === 1) { var a = bytes[i] << 16; s += BDG_B64[a >> 18 & 63] + BDG_B64[a >> 12 & 63]; }
+  else if (rest === 2) { var c = (bytes[i] << 16) | (bytes[i + 1] << 8); s += BDG_B64[c >> 18 & 63] + BDG_B64[c >> 12 & 63] + BDG_B64[c >> 6 & 63]; }
+  return s;
+}
+
+function bdgB64urlDecode_(str) {
+  str = String(str).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+  if (/[^A-Za-z0-9_-]/.test(str) || str.length % 4 === 1) return null;
+  var out = [], buf = 0, bits = 0;
+  for (var i = 0; i < str.length; i++) {
+    buf = (buf << 6) | BDG_B64.indexOf(str[i]);
+    bits += 6;
+    if (bits >= 8) { bits -= 8; out.push((buf >> bits) & 255); }
+  }
+  return out;
+}
+
+function bdgB64urlDecodeText_(str) {
+  var b = bdgB64urlDecode_(str);
+  if (!b) return '';
+  try { return Utilities.newBlob(b.map(function (x) { return x > 127 ? x - 256 : x; })).getDataAsString('UTF-8').trim(); }
+  catch (e) { return ''; }
+}

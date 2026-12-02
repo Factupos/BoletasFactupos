@@ -1,0 +1,216 @@
+/**
+ * Pintado del DOM. Todo dato del libro entra con textContent (nunca innerHTML).
+ */
+const $ = (id) => document.getElementById(id);
+const root = document.documentElement;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export function setText(id, v) { const el = $(id); if (el) el.textContent = v; }
+
+function setImg(img, url, onFail) {
+  if (!img) return;
+  if (!url) { img.hidden = true; img.removeAttribute('src'); return; }
+  img.onerror = () => { img.hidden = true; onFail && onFail(); };
+  img.onload = () => { img.hidden = false; };
+  if (img.getAttribute('src') !== url) img.src = url;
+  else img.hidden = !img.complete || !img.naturalWidth;
+}
+
+function renderDigits(el, number) {
+  el.textContent = '';
+  for (const ch of number) {
+    const s = document.createElement('span');
+    s.className = 'dg';
+    s.textContent = ch;
+    el.appendChild(s);
+  }
+  el.setAttribute('aria-label', 'Número de boleta ' + number);
+  el.dataset.len = String(number.length);
+}
+
+function renderBrand(b) {
+  setText('company', b.company);
+  setText('logoFb', b.initial);
+  const box = $('logoBox');
+  box.classList.toggle('has-img', !!b.logo);
+  setImg($('logo'), b.logo, () => box.classList.remove('has-img'));
+  const top = $('tkTop');
+  top.classList.toggle('has-hero', !!b.hero);
+  setImg($('hero'), b.hero, () => top.classList.remove('has-hero'));
+}
+
+export function renderTicket(m) {
+  root.dataset.state = 'ok';
+  $('notice').hidden = true;
+  const tk = $('ticket');
+  tk.hidden = false;
+  tk.removeAttribute('aria-busy');
+  tk.dataset.pay = m.ticket.state;
+  document.title = `Boleta ${m.ticket.number} · ${m.brand.company}`;
+
+  renderBrand(m.brand);
+  const t = m.ticket;
+  renderDigits($('number'), t.number);
+  const chip = $('chip');
+  chip.hidden = !t.chip;
+  chip.textContent = t.chip;
+  chip.dataset.state = t.state;
+
+  setText('name', t.name);
+  setText('phone', t.phone);
+  setText('address', t.address);
+  setText('paid', t.paidText);
+  setText('dueLabel', t.state === 'paid' ? 'Estado' : 'Saldo pendiente');
+  setText('due', t.state === 'paid' ? 'Cancelada' : t.dueText);
+  $('dueTile').dataset.state = t.state;
+
+  const pg = $('progress');
+  if (t.progress) {
+    pg.hidden = false;
+    pg.setAttribute('aria-valuenow', String(t.progress.pct));
+    $('pgFill').style.transform = `scaleX(${t.progress.pct / 100})`;
+    setText('pgPct', `${t.progress.pct} % pagado`);
+    setText('pgDetail', t.progress.complete ? 'Saldo $ 0' : `${moneyShort(t.progress.paid)} de ${moneyShort(t.progress.total)}`);
+  } else pg.hidden = true;
+
+  // Afiche
+  const poster = $('poster');
+  if (m.brand.poster) {
+    poster.hidden = false;
+    setImg($('posterImg'), m.brand.poster, () => { poster.hidden = true; });
+  } else poster.hidden = true;
+
+  // Sello
+  const seal = $('seal');
+  seal.disabled = !m.security.verified;
+  setText('sealTitle', m.security.verified ? 'Original · enlace verificado' : 'Sin verificación');
+  setText('sealSub', m.security.fingerprint ? 'Huella ' + m.security.fingerprint.slice(0, 9) : '');
+  setText('sNum', t.number);
+  setText('sFp', m.security.fingerprint || '----');
+  setText('sIssued', m.security.issuedAt || '----');
+  setText('sUntil', m.until || 'Sin vencimiento');
+  $('termsBtn').hidden = !m.brand.terms;
+  $('actions').hidden = false;
+  if (!reduceMotion) tk.classList.add('is-in');
+}
+
+const moneyShort = (n) => '$ ' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+
+export function renderNotice(m, onRetry) {
+  root.dataset.state = m.status;
+  $('ticket').hidden = true;
+  $('poster').hidden = true;
+  $('actions').hidden = true;
+  const n = $('notice');
+  n.hidden = false;
+  setText('nCompany', m.brand.company === 'RIFAS' && !m.brand.logo ? '' : m.brand.company);
+  setText('nTitle', m.notice.title);
+  setText('nMsg', m.notice.message);
+  setText('nIco', m.notice.icon);
+  setImg($('nLogo'), m.brand.logo);
+  const dates = $('nDates');
+  dates.textContent = '';
+  const rows = [];
+  if (m.today) rows.push(['Hoy', m.today]);
+  if (m.until) rows.push([m.status === 'expired' ? 'Venció' : 'Activo hasta', m.until]);
+  for (const [k, v] of rows) {
+    const d = document.createElement('div');
+    const dt = document.createElement('dt'); dt.textContent = k;
+    const dd = document.createElement('dd'); dd.textContent = v;
+    d.append(dt, dd); dates.appendChild(d);
+  }
+  dates.hidden = !rows.length;
+  const retry = $('nRetry');
+  retry.hidden = !(onRetry && (m.status === 'error' || m.status === 'offline'));
+  retry.onclick = onRetry || null;
+  document.title = m.notice.title;
+}
+
+/* ---------- Reloj vivo del sello (hora de Bogotá) ---------- */
+let clockTimer = 0;
+const fmt = (() => {
+  try { return new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }); }
+  catch { return null; }
+})();
+function tick() {
+  const s = fmt ? fmt.format(new Date()) : new Date().toTimeString().slice(0, 8);
+  setText('clock', s); setText('sClock', s);
+}
+export function startClock() {
+  tick(); clearInterval(clockTimer); clockTimer = setInterval(tick, 1000);
+  document.addEventListener('visibilitychange', () => {
+    clearInterval(clockTimer);
+    if (!document.hidden) { tick(); clockTimer = setInterval(tick, 1000); }
+  });
+}
+
+/* ---------- Diálogos ---------- */
+export function openDialog(d) {
+  if (d.open) return;
+  d.showModal();
+  root.classList.add('lock');
+  d.addEventListener('close', () => root.classList.remove('lock'), { once: true });
+}
+/** Cierra al tocar el fondo del <dialog>. */
+export function closeOnBackdrop(d) {
+  d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
+}
+
+/* ---------- Visor con zoom (pellizco, doble toque, rueda) ---------- */
+export function initViewer() {
+  const v = $('viewer'), body = $('viewerBody'), img = $('viewerImg');
+  let scale = 1, startDist = 0, startScale = 1, lastTap = 0;
+  const pts = new Map();
+  function apply(next, cx, cy) {
+    next = Math.max(1, Math.min(4, next));
+    const r = body.getBoundingClientRect();
+    const px = cx === undefined ? r.width / 2 : cx - r.left, py = cy === undefined ? r.height / 2 : cy - r.top;
+    const ix = (body.scrollLeft + px) / scale, iy = (body.scrollTop + py) / scale;
+    scale = next;
+    img.style.width = Math.round(body.clientWidth * scale) + 'px';
+    body.scrollLeft = ix * scale - px; body.scrollTop = iy * scale - py;
+    body.classList.toggle('is-zoomed', scale > 1.01);
+  }
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  body.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) { startDist = dist(); startScale = scale; }
+  });
+  body.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2 && startDist) {
+      const [a, b] = [...pts.values()];
+      apply(startScale * dist() / startDist, (a.x + b.x) / 2, (a.y + b.y) / 2);
+    }
+  });
+  const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) startDist = 0; };
+  body.addEventListener('pointerup', up); body.addEventListener('pointercancel', up);
+  img.addEventListener('click', (e) => {
+    const now = Date.now();
+    if (now - lastTap < 320) { apply(scale > 1.01 ? 1 : 2.5, e.clientX, e.clientY); lastTap = 0; } else lastTap = now;
+  });
+  body.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); apply(scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY); } }, { passive: false });
+  $('viewerClose').addEventListener('click', () => v.close());
+  closeOnBackdrop(v);
+  v.addEventListener('close', () => { scale = 1; img.style.width = ''; body.classList.remove('is-zoomed'); });
+  return {
+    open(url, title) {
+      setText('viewerTitle', title);
+      img.alt = title;
+      if (img.getAttribute('src') !== url) img.src = url;
+      openDialog(v);
+    }
+  };
+}
+
+/* ---------- Aviso breve ---------- */
+let toastTimer = 0;
+export function toast(msg, ms = 2600) {
+  const t = $('toast');
+  t.textContent = msg; t.hidden = false;
+  requestAnimationFrame(() => t.classList.add('is-on'));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.classList.remove('is-on'); setTimeout(() => { t.hidden = true; }, 250); }, ms);
+}

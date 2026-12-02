@@ -1,0 +1,19 @@
+/**
+ * Configuración PÚBLICA de la página. Aquí no va ningún secreto:
+ * el ID del libro y la clave HMAC viven solo en Apps Script.
+ */
+window.BDG_CONFIG = Object.freeze({
+  // URL de la implementación web de Apps Script (termina en /exec).
+  API_URL: 'https://script.google.com/macros/s/REEMPLAZAR_ID_DE_IMPLEMENTACION/exec',
+
+  // Mensaje que acompaña la imagen al compartir (si Notificaciones!B9 está vacío).
+  // Variables: {numero} {nombre} {empresa} {abonos} {saldo} {estado} {vence} {enlace}
+  // Una línea cuya variable quede vacía se omite.
+  SHARE_TEXT: '🎟️ Boleta N.º {numero} · {empresa}\n👤 {nombre}\n{estado}\n✅ Verifícala aquí: {enlace}',
+
+  // Imagen compartible: 1080 px de ancho (nítida en WhatsApp sin pesar), JPEG.
+  IMAGE: { width: 1080, quality: 0.9, qr: true },
+
+  // Tiempo máximo de espera de la API (Apps Script puede tardar en "despertar").
+  API_TIMEOUT_MS: 20000
+});

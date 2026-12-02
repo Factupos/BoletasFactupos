@@ -1,0 +1,95 @@
+/**
+ * Servidor local de desarrollo:  npm run dev  →  http://localhost:5173/dev
+ *  - Sirve site/ tal cual se publicará.
+ *  - /api ejecuta el BoletaApi.gs REAL sobre el libro de prueba (dev/fixtures.mjs).
+ *  - /assets/config.js se reemplaza para apuntar a /api local.
+ *  - /fixtures (con CORS) y /fixtures-nocors (sin CORS: fuerza el proxy de imágenes).
+ *  Opcional: DELAY=1500 npm run dev   (simula la latencia de Apps Script)
+ */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createGas } from './gas-runtime.mjs';
+import { book, TEST_SECRET } from './fixtures.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const SITE = path.join(here, '..', 'site');
+const FIX = path.join(here, 'fixtures');
+const PORT = Number(process.env.PORT || 5173);
+const BASE = `http://localhost:${PORT}`;
+const DELAY = Number(process.env.DELAY || 0);
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
+
+const fetchMap = {};
+for (const f of ['logo.png', 'hero.png', 'poster.png']) {
+  fetchMap[`${BASE}/fixtures/${f}`] = { type: 'image/png', file: path.join(FIX, f) };
+  fetchMap[`${BASE}/fixtures-nocors/${f}`] = { type: 'image/png', file: path.join(FIX, f) };
+}
+const sheets = book(BASE);
+const props = { SECRET_KEY: TEST_SECRET, BDG_PAGES_URL: `${BASE}/` };
+const gas = createGas({ sheets, props, fetchMap });
+gas.ctx.BDG_CFG.DEV_LOCALHOST = true;
+
+function devConfig() {
+  const src = fs.readFileSync(path.join(SITE, 'assets', 'config.js'), 'utf8');
+  return src.replace(/API_URL:\s*'[^']*'/, `API_URL: '${BASE}/api'`);
+}
+
+function devIndex() {
+  const t = (n, f) => gas.ctx.BOLETA_TOKEN(n, f);
+  const links = [
+    ['Pagada (0001) · nombre y dirección largos', `?t=${t('1', '31/12/2027')}`],
+    ['Con saldo (0027)', `?t=${t('27', '31/12/2027')}`],
+    ['Solo abonos (0427) · sin vencimiento', `?t=${t('427', '')}`],
+    ['Sin datos en el libro (0100)', `?t=${t('100', '31/12/2027')}`],
+    ['Textos extremos (9999)', `?t=${t('9999', '31/12/2027')}`],
+    ['No registrada (5555)', `?t=${t('5555', '')}`],
+    ['Vencida', `?t=${t('27', '01/01/2025')}`],
+    ['Token alterado', `?t=${t('27', '31/12/2027').replace(/^./, (c) => (c === 'A' ? 'B' : 'A'))}`],
+    ['Sin parámetros', ''],
+    ['Heredado ?n=&cd=', '?n=1&cd=123']
+  ];
+  const themes = ['neon', 'royal', 'candy', 'aurora', 'tropical', 'chrome'];
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BoletasDG · dev</title>
+<style>body{font:15px system-ui;background:#0b0f1e;color:#e8ecff;max-width:720px;margin:auto;padding:24px}a{color:#7af0ff}li{margin:8px 0}code{color:#9aa3c7}</style>
+<h1>BoletasDG · enlaces de prueba</h1><p>API local ejecutando <code>apps-script/BoletaApi.gs</code> con datos ficticios.</p>
+<ul>${links.map(([l, q]) => `<li><a href="/${q}">${l}</a> <code>${q}</code></li>`).join('')}</ul>
+<p>Tema (Notificaciones!B7): ${themes.map((x, i) => `<a href="/dev/theme?n=${i + 1}">${x}</a>`).join(' · ')}</p>
+<p>Control AQ2: <a href="/dev/gate?d=2020-01-01">pausar</a> · <a href="/dev/gate?d=">activar</a></p>`;
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, BASE);
+  const send = (code, body, type, extra = {}) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', ...extra }); res.end(body); };
+  try {
+    if (url.pathname === '/api') {
+      if (DELAY) await new Promise((r) => setTimeout(r, DELAY));
+      gas.newExecution();
+      const out = gas.ctx.bdgHandleApi({ parameter: Object.fromEntries(url.searchParams) });
+      return send(200, out.content, 'application/json', { 'Access-Control-Allow-Origin': '*' });
+    }
+    if (url.pathname === '/dev') return send(200, devIndex(), 'text/html; charset=utf-8');
+    if (url.pathname === '/dev/theme') { sheets.Notificaciones[6][1] = Number(url.searchParams.get('n')); gas.ctx.bdgLimpiarCache(); return send(302, '', 'text/plain', { Location: '/dev' }); }
+    if (url.pathname === '/dev/gate') { sheets.Notificaciones[1][42] = url.searchParams.get('d') || ''; gas.ctx.bdgLimpiarCache(); return send(302, '', 'text/plain', { Location: '/dev' }); }
+    if (url.pathname === '/assets/config.js') return send(200, devConfig(), TYPES['.js']);
+    const fx = /^\/(fixtures|fixtures-nocors)\/([\w.-]+)$/.exec(url.pathname);
+    if (fx) {
+      const file = path.join(FIX, fx[2]);
+      if (!fs.existsSync(file)) return send(404, 'no', 'text/plain');
+      return send(200, fs.readFileSync(file), TYPES[path.extname(file)] || 'application/octet-stream', fx[1] === 'fixtures' ? { 'Access-Control-Allow-Origin': '*' } : {});
+    }
+    let file = path.normalize(path.join(SITE, decodeURIComponent(url.pathname)));
+    if (!file.startsWith(SITE)) return send(403, 'no', 'text/plain');
+    if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+    if (!fs.existsSync(file)) return send(404, 'No encontrado', 'text/plain');
+    let body = fs.readFileSync(file);
+    if (file.endsWith('index.html')) body = String(body).replace("connect-src 'self' https:", `connect-src 'self' https: ${BASE}`);
+    return send(200, body, TYPES[path.extname(file)] || 'application/octet-stream');
+  } catch (e) {
+    console.error(e);
+    send(500, 'Error', 'text/plain');
+  }
+});
+
+server.listen(PORT, () => console.log(`BoletasDG dev → ${BASE}/dev`));

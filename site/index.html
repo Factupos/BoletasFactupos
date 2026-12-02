@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="es" data-theme="neon" data-state="loading">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src * data: blob:; connect-src 'self' https:; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#070a16">
+<title>Boleta</title>
+<!-- 1) Configuración pública (sin secretos) y 2) petición de datos lo antes posible -->
+<script src="assets/config.js"></script>
+<script src="assets/boot.js"></script>
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="modulepreload" href="assets/js/main.js">
+<link rel="modulepreload" href="assets/js/model.js">
+<link rel="modulepreload" href="assets/js/view.js">
+<link rel="stylesheet" href="assets/app.css">
+<link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
+<script type="module" src="assets/js/main.js"></script>
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+
+<main class="stage" id="stage">
+  <!-- Boleta (DOM) -->
+  <article class="tk" id="ticket" aria-label="Boleta" aria-busy="true">
+    <div class="tk-top" id="tkTop">
+      <img class="tk-hero" id="hero" alt="" decoding="async" hidden>
+      <header class="tk-head">
+        <div class="tk-logo" id="logoBox"><img id="logo" alt="" decoding="async" hidden><span id="logoFb" aria-hidden="true"></span></div>
+        <div class="tk-brand">
+          <span class="tk-kicker">Boleta oficial</span>
+          <h1 class="tk-company" id="company"><span class="sk sk-w60"></span></h1>
+        </div>
+      </header>
+
+      <section class="tk-num" aria-labelledby="numLabel">
+        <span class="tk-label" id="numLabel">Número de boleta</span>
+        <div class="tk-digits" id="number" role="img" aria-label="Cargando número"><span class="sk sk-num"></span></div>
+        <span class="chip" id="chip" hidden></span>
+      </section>
+    </div>
+
+    <section class="tk-body">
+      <dl class="fields">
+        <div class="fld"><dt>Participante</dt><dd id="name"><span class="sk sk-w70"></span></dd></div>
+        <div class="fld"><dt>Teléfono</dt><dd id="phone"><span class="sk sk-w40"></span></dd></div>
+        <div class="fld"><dt>Dirección</dt><dd id="address"><span class="sk sk-w80"></span></dd></div>
+      </dl>
+
+      <div class="pay">
+        <div class="pay-tile"><span>Abonos</span><b id="paid"><span class="sk sk-w50"></span></b></div>
+        <div class="pay-tile" id="dueTile"><span id="dueLabel">Saldo pendiente</span><b id="due"><span class="sk sk-w50"></span></b></div>
+      </div>
+      <div class="progress" id="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden>
+        <div class="pg-bar"><i id="pgFill"></i></div>
+        <div class="pg-txt"><b id="pgPct"></b><span id="pgDetail"></span></div>
+      </div>
+    </section>
+
+    <div class="perf" aria-hidden="true"></div>
+
+    <footer class="tk-stub">
+      <button class="seal" id="seal" type="button" aria-haspopup="dialog" aria-controls="secDialog" disabled>
+        <span class="seal-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 2.1 3.2-.3.9 3.1 2.8 1.6-1.2 3 1.2 3-2.8 1.6-.9 3.1-3.2-.3L12 22l-2.4-2.1-3.2.3-.9-3.1-2.8-1.6 1.2-3-1.2-3 2.8-1.6.9-3.1 3.2.3z"/><path class="ck" d="M8 12.3l2.6 2.6L16.2 9"/></svg></span>
+        <span class="seal-txt"><b id="sealTitle">Verificando…</b><small id="sealSub">Conectando con el servidor oficial</small></span>
+        <span class="seal-clock"><i aria-hidden="true"></i><span id="clock">--:--:--</span></span>
+      </button>
+    </footer>
+  </article>
+
+  <!-- Estados sin boleta: vencida, pausada, inválida, error -->
+  <section class="notice" id="notice" hidden aria-live="polite">
+    <div class="notice-logo"><img id="nLogo" alt="" hidden><span id="nIco" aria-hidden="true">!</span></div>
+    <p class="notice-company" id="nCompany"></p>
+    <h1 class="notice-title" id="nTitle"></h1>
+    <p class="notice-msg" id="nMsg"></p>
+    <dl class="notice-dates" id="nDates" hidden></dl>
+    <button class="btn btn-ghost" id="nRetry" type="button" hidden>Reintentar</button>
+  </section>
+
+  <!-- Afiche de premios -->
+  <figure class="poster" id="poster" hidden>
+    <button class="poster-btn" id="posterBtn" type="button" aria-label="Ver los premios en grande"><img id="posterImg" alt="Premios de la rifa" loading="lazy" decoding="async"></button>
+  </figure>
+</main>
+
+<!-- Barra de acciones (fija abajo en móvil) -->
+<nav class="actions" id="actions" aria-label="Acciones" hidden>
+  <button class="btn btn-primary" id="shareBtn" type="button" disabled>
+    <span class="btn-spin" aria-hidden="true"></span>
+    <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>
+    <span id="shareLabel">Preparando imagen…</span>
+  </button>
+  <button class="btn btn-icon" id="moreBtn" type="button" aria-label="Más opciones" disabled>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>
+  </button>
+  <button class="btn btn-icon" id="termsBtn" type="button" aria-label="Términos y condiciones" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h4"/></svg>
+  </button>
+</nav>
+
+<!-- Hoja de compartir (escritorio / respaldo) -->
+<dialog class="sheet" id="shareSheet" aria-labelledby="shareTitle">
+  <form method="dialog" class="sheet-in">
+    <header class="sheet-head"><h2 id="shareTitle">Compartir boleta</h2><button class="x" value="close" aria-label="Cerrar">✕</button></header>
+    <div class="sheet-preview"><img id="sharePreview" alt="Vista previa de la imagen de la boleta"></div>
+    <p class="sheet-meta" id="shareMeta"></p>
+    <div class="sheet-grid">
+      <button class="btn btn-primary" type="button" id="sNative" hidden>Compartir…</button>
+      <button class="btn" type="button" id="sWhats">WhatsApp</button>
+      <button class="btn" type="button" id="sDownload">Descargar imagen</button>
+      <button class="btn" type="button" id="sCopyImg" hidden>Copiar imagen</button>
+      <button class="btn" type="button" id="sCopyTxt">Copiar mensaje</button>
+    </div>
+    <details class="sheet-msg"><summary>Mensaje que acompaña la imagen</summary><pre id="shareText"></pre></details>
+  </form>
+</dialog>
+
+<!-- Visor de imagen (premios / términos) -->
+<dialog class="viewer" id="viewer" aria-labelledby="viewerTitle">
+  <header class="viewer-head"><h2 id="viewerTitle">Premios</h2><button class="btn btn-sm" type="button" id="viewerClose">Cerrar</button></header>
+  <div class="viewer-body" id="viewerBody"><img id="viewerImg" alt=""></div>
+  <p class="viewer-hint">Pellizca o toca dos veces para ampliar</p>
+</dialog>
+
+<!-- Sello de autenticidad -->
+<dialog class="sheet sec" id="secDialog" aria-labelledby="secTitle">
+  <form method="dialog" class="sheet-in">
+    <header class="sheet-head"><h2 id="secTitle">Boleta original verificada</h2><button class="x" value="close" aria-label="Cerrar">✕</button></header>
+    <p class="sec-lead">Esta vista fue emitida por el servidor oficial después de validar el enlace firmado.</p>
+    <dl class="sec-grid">
+      <div><dt>Boleta</dt><dd id="sNum">----</dd></div>
+      <div><dt>Hora en vivo</dt><dd id="sClock">--:--:--</dd></div>
+      <div class="wide"><dt>Huella de esta apertura</dt><dd id="sFp">----</dd></div>
+      <div><dt>Emitida</dt><dd id="sIssued">----</dd></div>
+      <div><dt>Vence</dt><dd id="sUntil">----</dd></div>
+    </dl>
+    <p class="sec-note">Una captura de pantalla no actualiza esta hora ni reproduce el sello. Comprueba siempre que abriste el enlace oficial.</p>
+    <button class="btn btn-primary" value="close">Entendido</button>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<noscript><p class="noscript">Activa JavaScript para ver tu boleta.</p></noscript>
+</body>
+</html>

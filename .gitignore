@@ -1,0 +1,9 @@
+node_modules/
+dev/fixtures/*.png
+_referencia/
+.clasp.json
+.clasprc.json
+.env*
+secretos/
+*.xlsx
+.claude/settings.local.json
