@@ -1,7 +1,9 @@
 /**
- * Service worker: la "carcasa" de la página (HTML/CSS/JS) se sirve al instante desde caché
- * y se actualiza en segundo plano. Los datos de la boleta (API) NUNCA se cachean aquí.
+ * Service worker: red primero para la "carcasa" (HTML/CSS/JS) → tras cada publicación todos
+ * ven la versión nueva al instante; la caché solo responde sin conexión o si la red tarda.
+ * Los datos de la boleta (API) NUNCA se cachean aquí.
  */
+const NET_TIMEOUT_MS = 3000;
 const VERSION = 'bdg-v1';
 const SHELL = [
   './', 'index.html', 'assets/app.css', 'assets/config.js', 'assets/boot.js',
@@ -26,11 +28,16 @@ self.addEventListener('fetch', (e) => {
   const isPage = req.mode === 'navigate';
   const key = isPage ? 'index.html' : req;
   e.respondWith(caches.open(VERSION).then(async (cache) => {
-    const hit = await cache.match(key, { ignoreSearch: isPage });
-    const net = fetch(req).then((res) => {
+    const net = fetch(req, { cache: 'no-cache' }).then((res) => {
       if (res.ok && res.type === 'basic') cache.put(key, res.clone());
       return res;
-    }).catch(() => hit);
-    return hit || net; // stale-while-revalidate
+    });
+    const slow = new Promise((resolve) => setTimeout(resolve, NET_TIMEOUT_MS));
+    try {
+      const res = await Promise.race([net, slow.then(() => null)]);
+      if (res) return res;                                   // red a tiempo: siempre lo más nuevo
+    } catch { /* sin conexión */ }
+    const hit = await cache.match(key, { ignoreSearch: isPage });
+    return hit || net;                                       // respaldo: caché, o esperar a la red
   }));
 });
