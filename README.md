@@ -4,7 +4,7 @@ Página pública de la boleta (GitHub Pages) que genera una **imagen compartible
 y lee los datos del mismo libro de Google Sheets a través de una **API JSON en Apps Script**.
 
 ```
-Navegador ──GET ?api=1&t=TOKEN──▶ Apps Script (BoletaApi.gs) ──▶ Google Sheets
+Navegador ──GET ?api=1&t=TOKEN──▶ Apps Script BoletaAPI ──▶ Google Sheets (solo lectura)
    │                                  ▲ clave HMAC + ID del libro: SOLO aquí
    └─ GitHub Pages (site/): HTML/CSS/JS estático, sin secretos
 ```
@@ -43,33 +43,42 @@ La configuración se guarda en caché 2 minutos. Para ver un cambio al instante:
 
 ## Puesta en marcha
 
-### 1. Apps Script
-1. Abrir el proyecto actual → **+ Archivo → Script** → `BoletaApi` → pegar `apps-script/BoletaApi.gs`.
-2. En `doGet(e)`, primera línea:
-   ```js
-   if (e && e.parameter && e.parameter.api) return bdgHandleApi(e);
-   ```
-3. **Configuración del proyecto → Propiedades de la secuencia de comandos**:
-   - `SECRET_KEY` = la misma clave actual (así siguen valiendo los enlaces `?k=`). Después se puede borrar la constante del código.
-   - `BDG_PAGES_URL` = `https://USUARIO.github.io/REPO/`
-4. Ejecutar `bdgPrueba` una vez (autoriza permisos y muestra un ejemplo en el registro).
-5. **Implementar → Gestionar implementaciones → Editar → Nueva versión** (misma URL /exec).
-   Acceso: *Cualquier usuario*, ejecutar como: *Yo*.
+El código fuente está en `apps-script/src/` (Token, Api, Enlaces, Main). `npm run build:gas` arma en
+`apps-script/dist/` los archivos listos para pegar (el CI comprueba que estén al día).
 
-### 2. GitHub Pages
-1. Poner la URL `/exec` en `site/assets/config.js` → `API_URL`.
+### 1. Proyecto independiente **BoletaAPI** (la API)
+1. **Configuración del proyecto** → marcar *Mostrar el archivo de manifiesto "appsscript.json"*.
+2. Reemplazar `appsscript.json` por `apps-script/dist/appsscript.json`
+   (zona Bogotá, V8, permisos mínimos: **solo lectura** del libro + descarga de imágenes).
+3. Reemplazar `Código.gs` por `apps-script/dist/BoletaAPI.gs`.
+4. **Propiedades de la secuencia de comandos**:
+   - `SPREADSHEET_ID` = ID del libro (queda solo en el servidor).
+   - `SECRET_KEY` = la misma clave del proyecto actual del libro (así valen los enlaces nuevos y los `?k=`).
+   - `BDG_PAGES_URL` = `https://USUARIO.github.io/boletas-dg/`
+5. Ejecutar `bdgVerificarInstalacion` (autoriza permisos y comprueba libro, hojas y un enlace de prueba).
+6. **Implementar → Nueva implementación → Aplicación web** · Ejecutar como: *Yo* · Acceso: *Cualquier usuario*.
+   La cuenta del proyecto debe tener acceso al libro.
+
+### 2. Proyecto del libro (solo generar enlaces)
+1. En el libro: **Extensiones → Apps Script → + Archivo → Script** `EnlacesLibro` → pegar `apps-script/dist/EnlacesLibro.gs`.
+   No toca la app actual (no tiene `doGet`, no lee ni descarga nada); usa la constante `SECRET_KEY` que ya existe.
+2. Propiedad del script `BDG_PAGES_URL` = la misma URL de la página.
+3. En la hoja: `=BOLETA_ENLACE(A2; L2)`.
+
+### 3. GitHub Pages (repositorio `boletas-dg`)
+1. Poner la URL `/exec` de BoletaAPI en `site/assets/config.js` → `API_URL`.
 2. Subir el repositorio → **Settings → Pages → Source: GitHub Actions**.
    El workflow ejecuta las pruebas y solo publica si pasan.
 
 ## Desarrollo local
 
 ```bash
-npm test          # 22 pruebas: token, enlaces heredados, vencimiento (hora Bogotá), AQ2, importes, privacidad
+npm test          # 26 pruebas: token, enlaces heredados, vencimiento (hora Bogotá), AQ2, importes, privacidad
 npm run dev       # http://localhost:5173/dev → enlaces de prueba con datos ficticios
 DELAY=2000 npm run dev   # simula la latencia de Apps Script
 ```
 
-El servidor local ejecuta el **`BoletaApi.gs` real** dentro de un simulador de Apps Script (`dev/gas-runtime.mjs`)
+El servidor local ejecuta el **código real de `apps-script/src`** dentro de un simulador de Apps Script (`dev/gas-runtime.mjs`)
 sobre un libro ficticio (`dev/fixtures.mjs`). No toca el libro real.
 
 ## Rendimiento

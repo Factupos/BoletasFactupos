@@ -1,7 +1,7 @@
 /**
  * Servidor local de desarrollo:  npm run dev  →  http://localhost:5173/dev
  *  - Sirve site/ tal cual se publicará.
- *  - /api ejecuta el BoletaApi.gs REAL sobre el libro de prueba (dev/fixtures.mjs).
+ *  - /api ejecuta el código REAL de apps-script/src sobre el libro de prueba (dev/fixtures.mjs).
  *  - /assets/config.js se reemplaza para apuntar a /api local.
  *  - /fixtures (con CORS) y /fixtures-nocors (sin CORS: fuerza el proxy de imágenes).
  *  Opcional: DELAY=1500 npm run dev   (simula la latencia de Apps Script)
@@ -53,7 +53,7 @@ function devIndex() {
   const themes = ['neon', 'royal', 'candy', 'aurora', 'tropical', 'chrome'];
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BoletasDG · dev</title>
 <style>body{font:15px system-ui;background:#0b0f1e;color:#e8ecff;max-width:720px;margin:auto;padding:24px}a{color:#7af0ff}li{margin:8px 0}code{color:#9aa3c7}</style>
-<h1>BoletasDG · enlaces de prueba</h1><p>API local ejecutando <code>apps-script/BoletaApi.gs</code> con datos ficticios.</p>
+<h1>BoletasDG · enlaces de prueba</h1><p>API local ejecutando <code>apps-script/src</code> con datos ficticios.</p>
 <ul>${links.map(([l, q]) => `<li><a href="/${q}">${l}</a> <code>${q}</code></li>`).join('')}</ul>
 <p>Tema (Notificaciones!B7): ${themes.map((x, i) => `<a href="/dev/theme?n=${i + 1}">${x}</a>`).join(' · ')}</p>
 <p>Control AQ2: <a href="/dev/gate?d=2020-01-01">pausar</a> · <a href="/dev/gate?d=">activar</a></p>`;

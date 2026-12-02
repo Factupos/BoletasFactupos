@@ -1,4 +1,4 @@
-/** Pruebas de apps-script/BoletaApi.gs ejecutado en el simulador de Apps Script. */
+/** Pruebas de apps-script/src/*.gs ejecutados en el simulador de Apps Script. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';

@@ -6,7 +6,10 @@
   "scripts": {
     "test": "node --test tests/",
     "dev": "node dev/make-images.mjs && node dev/server.mjs",
-    "check": "node --check site/assets/boot.js && node --check site/assets/config.js && node --check site/sw.js"
+    "check": "node --check site/assets/boot.js && node --check site/assets/config.js && node --check site/sw.js && node dev/build-gas.mjs --check",
+    "build:gas": "node dev/build-gas.mjs"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }

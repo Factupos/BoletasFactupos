@@ -1,5 +1,5 @@
 /**
- * Simulador mínimo de Apps Script para ejecutar apps-script/BoletaApi.gs en Node
+ * Simulador mínimo de Apps Script para ejecutar apps-script/src/*.gs en Node
  * (pruebas y servidor local). Reproduce los servicios que usa el archivo.
  */
 import vm from 'node:vm';
@@ -9,7 +9,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-export const GS_PATH = path.join(here, '..', 'apps-script', 'BoletaApi.gs');
+const SRC = path.join(here, '..', 'apps-script', 'src');
+/** Archivos del proyecto BoletaAPI en el orden en que Apps Script los cargaría. */
+export const API_FILES = ['Main.gs', 'Token.gs', 'Api.gs', 'Enlaces.gs'];
+export const BOOK_FILES = ['Token.gs', 'Enlaces.gs'];
 
 const toSigned = (buf) => Array.from(buf, (b) => (b > 127 ? b - 256 : b));
 const toBuf = (v) => (Array.isArray(v) ? Buffer.from(v.map((b) => b & 255)) : Buffer.from(String(v), 'utf8'));
@@ -65,7 +68,7 @@ function makeSheet(name, grid) {
  * @param {Date|string} [o.now]  fecha/hora simulada
  * @param {object} [o.fetchMap] url → { type, file } para UrlFetchApp
  */
-export function createGas({ sheets = {}, props = {}, now = null, fetchMap = {}, globals = {} } = {}) {
+export function createGas({ sheets = {}, props = {}, now = null, fetchMap = {}, globals = {}, files = API_FILES } = {}) {
   const stats = { openById: 0, getRange: 0 };
   const sheetObjs = Object.fromEntries(Object.entries(sheets).map(([k, v]) => [k, makeSheet(k, v)]));
   const ss = { getSheetByName: (n) => sheetObjs[n] || null };
@@ -127,7 +130,7 @@ export function createGas({ sheets = {}, props = {}, now = null, fetchMap = {}, 
     ...globals
   };
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(GS_PATH, 'utf8'), ctx, { filename: 'BoletaApi.gs' });
+  for (const f of files) vm.runInContext(fs.readFileSync(path.join(SRC, f), 'utf8'), ctx, { filename: f });
 
   return {
     ctx, stats, cacheStore, sheets: sheetObjs,
@@ -140,6 +143,7 @@ export function createGas({ sheets = {}, props = {}, now = null, fetchMap = {}, 
     /** Reinicia las memorias por ejecución (cada petición real es un proceso nuevo). */
     newExecution() {
       for (const f of ['bdgSs_', 'bdgConfig_', 'bdgCache_', 'bdgProp_']) {
+        if (!ctx[f]) continue;
         delete ctx[f].v; delete ctx[f].c;
       }
     }
