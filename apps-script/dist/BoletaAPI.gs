@@ -329,9 +329,11 @@ function bdgResolve_(params) {
 
 /**
  * Determina número (normalizado a 4 dígitos), vencimiento (días desde 2000-01-01 | null) y prueba del código H.
- *  - ?t=TOKEN                       → formato actual: número + vencimiento + huella de H, cifrados y firmados
- *  - ?k=…&fe= | ?k=…&cd= | ?n=…&cd= → enlaces del sistema anterior: DESACTIVADOS salvo Script Property
- *    BDG_LEGACY = si  (?k=&fe= sin firma permite alargar el vencimiento y ?n=&cd= admite adivinar códigos cortos)
+ *  - ?k=HMAC&CD=TOKEN_H  → enlace de AppSheet (igual que el sistema original): k = HMAC del número
+ *                          (no falsificable) y CD = Token de la columna H, que debe coincidir. Siempre activo.
+ *  - ?t=TOKEN            → formato compacto: número + vencimiento + huella de H, cifrados y firmados.
+ *  - ?k=…&fe= | ?n=…&cd= → DESACTIVADOS salvo Script Property BDG_LEGACY = si
+ *                          (fe sin firma permite alargar el vencimiento; n+cd admite adivinar códigos cortos).
  */
 function bdgIdentify_(params) {
   var t = String(params.t || '').trim();
@@ -343,15 +345,24 @@ function bdgIdentify_(params) {
     return { numero: norm, until: dec.until, codeHash: dec.codeHash };
   }
 
-  if (String(bdgProp_('BDG_LEGACY')).toLowerCase() !== 'si') {
-    return { error: 'Enlace inválido o incompleto. Solicita un enlace actualizado.' };
-  }
-
   var k = String(params.k || params.code || '').trim();
   var nRaw = params.boleta || params.numeroDeBoleta || params.n || '';
   var cd = String(params.CD || params.cd || params.Cd || '').trim();
   var fe = String(params.fe || params.FE || params.exp || params.v || '').trim();
   var numero = '';
+
+  // Enlace de AppSheet: ?k=&CD= (la verificación de CD contra la columna H se hace en bdgResolve_)
+  if (k && cd) {
+    var hit = bdgRowFromKCd_(k, cd);
+    if (hit) return { numero: hit.numero, row: hit.row, until: null, cd: cd };
+    numero = bdgLegacyNumberFromK_(k);
+    if (!numero) return { error: 'La boleta ya ha finalizado' };
+    return { numero: numero, until: null, cd: cd };
+  }
+
+  if (String(bdgProp_('BDG_LEGACY')).toLowerCase() !== 'si') {
+    return { error: 'Enlace inválido o incompleto. Solicita un enlace actualizado.' };
+  }
 
   if (k) {
     numero = bdgLegacyNumberFromK_(k);
@@ -474,6 +485,31 @@ function bdgFindTicket_(norm) {
   r = cell.getRow();
   if (cache) { try { cache.put(key, String(r), BDG_CFG.TTL_ROW); } catch (e) {} }
   return sheet.getRange(r, 1, 1, 13).getValues()[0];
+}
+
+/**
+ * Búsqueda rápida para ?k=&CD=: localiza la fila por el Token en la columna H (TextFinder) y la
+ * acepta solo si el HMAC de su número es k. Evita recorrer todo el libro calculando HMAC.
+ * → { numero, row } o null (entonces se usa la búsqueda completa por k).
+ */
+function bdgRowFromKCd_(k, cd) {
+  k = String(k).toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(k)) return null;
+  var sheet = bdgSs_().getSheetByName(BDG_CFG.SHEET_TICKETS);
+  if (!sheet) return null;
+  var key = bdgSecret_(), want = bdgCodeNorm_(cd);
+  if (!want) return null;
+  var variants = [String(cd).trim(), want].filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+  var colH = sheet.getRange('H2:H');
+  for (var v = 0; v < variants.length; v++) {
+    var cells = colH.createTextFinder(variants[v]).matchEntireCell(true).findAll();
+    for (var i = 0; i < cells.length && i < 25; i++) {
+      var row = sheet.getRange(cells[i].getRow(), 1, 1, 13).getValues()[0];
+      var norm = bdgNorm_(row[0]);
+      if (norm && bdgCodeNorm_(row[7]) === want && bdgCtEq_(bdgHmacHex_(key, norm), k)) return { numero: norm, row: row };
+    }
+  }
+  return null;
 }
 
 /** ?k= (HMAC hex del número de 4 dígitos) → número. Caché verificada con HMAC. */

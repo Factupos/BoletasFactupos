@@ -44,13 +44,15 @@ function makeSheet(name, grid) {
           let whole = false;
           const f = {
             matchEntireCell(v) { whole = v; return f; },
-            findNext() {
+            findAll() {
+              const out = [];
               for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) {
                 const s = String(cell(r1 + i, c1 + j));
-                if (whole ? s === text : s.includes(text)) return { getRow: () => r1 + i, getColumn: () => c1 + j };
+                if (whole ? s === text : s.includes(text)) out.push({ getRow: () => r1 + i, getColumn: () => c1 + j });
               }
-              return null;
-            }
+              return out;
+            },
+            findNext() { return f.findAll()[0] || null; }
           };
           return f;
         }

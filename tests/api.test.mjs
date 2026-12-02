@@ -119,11 +119,49 @@ test('columna H: debe coincidir; si cambia o está vacía, se alerta y no se mue
   assert.equal(g.request({ t: T(g, '27', '31/12/2026', '888') }).status, 'ok');
 });
 
-test('enlaces del sistema anterior: desactivados por defecto', () => {
+test('enlace de AppSheet ?k=[HMAC]&CD=[Token]: activo por defecto, CD debe coincidir con la columna H', () => {
+  const b = book();
+  const g = createGas({ sheets: b, props: { SECRET_KEY: TEST_SECRET }, now: NOW });
+  const k = hmacHex('0027');
+  // exactamente como lo arma AppSheet (CD en mayúsculas)
+  const ok = g.request({ api: '1', k, CD: '777' });
+  assert.equal(ok.status, 'ok');
+  assert.equal(ok.ticket.name, 'Juan Pérez');
+  assert.equal(ok.until, null, 'como el original: sin vencimiento');
+  assert.equal(g.request({ k: k.toUpperCase(), CD: '0777' }).status, 'ok', 'ceros a la izquierda y mayúsculas en k');
+  assert.equal(g.cacheStore.has('bdg:k:' + k), false, 'búsqueda rápida por columna H: sin recorrer todo el libro');
+  // Token distinto o vacío → alerta sin datos
+  const bad = g.request({ k, CD: '778' });
+  assert.equal(bad.status, 'revoked');
+  assert.equal(bad.ticket, undefined);
+  // k de otra boleta con el Token de la 0027 → no se mezclan
+  assert.equal(g.request({ k: hmacHex('0001'), CD: '777' }).status, 'revoked');
+  // k inventado → finalizada
+  assert.equal(g.request({ k: 'f'.repeat(64), CD: '777' }).status, 'invalid');
+  // la boleta se reasigna (cambia el Token): el enlace viejo deja de servir
+  b.Numero_De_Rifas[2][7] = 'NUEVO9';
+  g.newExecution();
+  assert.equal(g.request({ k, CD: '777' }).status, 'revoked');
+  assert.equal(g.request({ k, CD: 'NUEVO9' }).status, 'ok');
+});
+
+test('AppSheet: Token guardado como número o repetido en varias filas', () => {
+  const b = book();
+  b.Numero_De_Rifas[1][7] = 123;          // 0001 con H numérico (Sheets quita los ceros)
+  b.Numero_De_Rifas[3][7] = 'REP';        // 0427 y 9999 con el mismo Token
+  b.Numero_De_Rifas[5][7] = 'REP';
+  const g = createGas({ sheets: b, props: { SECRET_KEY: TEST_SECRET }, now: NOW });
+  assert.equal(g.request({ k: hmacHex('0001'), CD: '000123' }).status, 'ok');
+  const r = g.request({ k: hmacHex('9999'), CD: 'REP' });
+  assert.equal(r.status, 'ok');
+  assert.equal(r.ticket.number, '9999', 'el HMAC decide la fila correcta');
+});
+
+test('formatos débiles del sistema anterior: desactivados por defecto', () => {
   const g = gas();
-  assert.equal(g.request({ k: hmacHex('0027'), cd: '777' }).status, 'invalid');
   assert.equal(g.request({ n: '1', cd: '123' }).status, 'invalid', 'n+cd permitiría adivinar códigos cortos');
   assert.equal(g.request({ k: hmacHex('0027'), fe: '2026-12-01' }).status, 'invalid', 'fe sin firma permitiría alargar el vencimiento');
+  assert.equal(g.request({ k: hmacHex('0027') }).status, 'invalid', 'k solo, sin CD');
 });
 
 test('enlaces heredados (BDG_LEGACY=si): ?k= con fe firmada, fe simple y cd', () => {

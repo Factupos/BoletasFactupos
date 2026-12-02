@@ -48,6 +48,8 @@ function devIndex() {
     ['Vencida', `?t=${t('27', '01/01/2025', '777')}`],
     ['Token alterado', `?t=${t('27', '31/12/2027', '777').replace(/^./, (c) => (c === 'A' ? 'B' : 'A'))}`],
     ['Sin parámetros', ''],
+    ['AppSheet ?k=&CD= (0027)', `?k=${gas.ctx.bdgHmacHex_(TEST_SECRET, '0027')}&CD=777`],
+    ['AppSheet con Token H distinto (anulada)', `?k=${gas.ctx.bdgHmacHex_(TEST_SECRET, '0027')}&CD=778`],
     ['Heredado ?n=&cd= (desactivado)', '?n=1&cd=123']
   ];
   const themes = ['neon', 'royal', 'candy', 'aurora', 'tropical', 'chrome'];

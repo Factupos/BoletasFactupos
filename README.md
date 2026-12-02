@@ -11,14 +11,23 @@ Navegador ──GET ?api=1&t=TOKEN──▶ Apps Script BoletaAPI ──▶ Goog
 
 ## Enlace de la boleta
 
-`https://factupos.github.io/Boletatoyoclasicos/?t=TOKEN` — `TOKEN` (27 caracteres) lleva
-**número + vencimiento + huella del código de la columna H**, cifrados y firmados con HMAC‑SHA256.
-No se puede leer el número ni el código, ni alterar nada: cualquier cambio invalida el enlace.
+### Desde AppSheet (forma principal, igual que el sistema original)
 
-**Columna H (igual que el sistema original con `CD`):** la API compara el código del enlace con el
-valor actual de la columna H (sin espacios ni ceros a la izquierda). Si H está vacía o es distinta
-—por ejemplo, porque la boleta se reasignó y se cambió el código— la página muestra la alerta
-**"Boleta no válida"** y no enseña ningún dato. Cambiar H anula al instante todos los enlaces anteriores.
+`https://factupos.github.io/Boletatoyoclasicos/?k=[HMAC]&CD=[Token]`
+
+La fórmula de AppSheet no cambia: solo el valor de `Notificaciones[Script_Boleta]` pasa a ser
+`https://factupos.github.io/Boletatoyoclasicos/`. `k` es el HMAC del número (no se puede falsificar) y
+`CD` es el Token de la **columna H**.
+
+**Columna H:** la API compara el Token con el valor actual de la columna H (sin espacios ni ceros a la
+izquierda). Si H está vacía o es distinta —por ejemplo, porque la boleta se reasignó y se cambió el
+Token— la página muestra la alerta **"Boleta no válida"** y no enseña ningún dato. Cambiar H anula al
+instante los enlaces anteriores. La fila se localiza por el Token (búsqueda directa) y se confirma con el HMAC.
+
+### Formato compacto opcional (`?t=`, desde la hoja)
+
+`?t=TOKEN` (27 caracteres) lleva número + vencimiento + huella del Token H, cifrados y firmados: además
+de exigir H, permite **vencimiento** y no deja el Token visible en la URL. Requiere `EnlacesLibro.gs` en el script del libro:
 
 ```
 =BOLETA_ENLACE(A2; "31/12/2026"; H2)         → enlace completo (fecha de vencimiento; "" = sin vencimiento; H = código)
@@ -27,9 +36,9 @@ valor actual de la columna H (sin espacios ni ceros a la izquierda). Si H está 
 =BOLETA_TOKEN(A2; $Z$1; H2)                  → solo el token
 ```
 
-Los enlaces del sistema anterior (`?k=`, `?n=`, `?cd=`, `?fe=`) están **desactivados**: `?k=&fe=` sin firma
-permitía alargar el vencimiento y `?n=&cd=` permitía adivinar códigos cortos. Solo si hiciera falta,
-se reactivan con la propiedad del script `BDG_LEGACY = si`.
+Los formatos débiles del sistema anterior están **desactivados**: `?k=&fe=` (fe sin firma permitía alargar
+el vencimiento) y `?n=&cd=` (número visible + código corto adivinable). Solo si hiciera falta, se reactivan
+con la propiedad del script `BDG_LEGACY = si`.
 
 ## Configuración del libro (igual que la app actual)
 
@@ -67,7 +76,7 @@ El código fuente está en `apps-script/src/` (Token, Api, Enlaces, Main). `npm 
 6. **Implementar → Nueva implementación → Aplicación web** · Ejecutar como: *Yo* · Acceso: *Cualquier usuario*.
    La cuenta del proyecto debe tener acceso al libro.
 
-### 2. Proyecto del libro (solo generar enlaces)
+### 2. Proyecto del libro (opcional: solo para el formato compacto ?t=)
 1. En el libro: **Extensiones → Apps Script → + Archivo → Script** `EnlacesLibro` → pegar `apps-script/dist/EnlacesLibro.gs`.
    No toca la app actual (no tiene `doGet`, no lee ni descarga nada); usa la constante `SECRET_KEY` que ya existe.
 2. Propiedad del script `BDG_PAGES_URL` = la misma URL de la página.
@@ -81,7 +90,7 @@ El código fuente está en `apps-script/src/` (Token, Api, Enlaces, Main). `npm 
 ## Desarrollo local
 
 ```bash
-npm test          # 29 pruebas: token, columna H, enlaces heredados, vencimiento (hora Bogotá), AQ2, importes, privacidad
+npm test          # 31 pruebas: AppSheet k+CD, token, columna H, enlaces heredados, vencimiento (hora Bogotá), AQ2, importes, privacidad
 npm run dev       # http://localhost:5173/dev → enlaces de prueba con datos ficticios
 DELAY=2000 npm run dev   # simula la latencia de Apps Script
 ```
