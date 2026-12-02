@@ -42,14 +42,16 @@ function bdgResolve_(params) {
     };
   }
 
-  // 3) Datos de la boleta
+  // 3) Datos de la boleta + verificación contra la columna H (igual que el sistema original:
+  //    H vacía o distinta ⇒ "La boleta ya ha finalizado", sin mostrar ningún dato)
   var row = id.row || bdgFindTicket_(id.numero);
-  if (id.cd !== undefined) {
-    // Ruta heredada ?cd=: el código debe coincidir con la columna H (sin ceros a la izquierda)
-    var expected = String(row && row[7] !== undefined ? row[7] : '').trim().replace(/^0+/, '');
-    if (!expected || String(id.cd).replace(/^0+/, '') !== expected) {
-      return { status: 'invalid', brand: brand, message: 'La boleta ya ha finalizado' };
-    }
+  var codeH = row ? bdgCodeNorm_(row[7]) : '';
+  var codeOk = id.codeHash !== undefined
+    ? !!codeH && bdgCtEq_(bdgCodeHash_(codeH), id.codeHash)                 // token v2: huella cifrada
+    : id.cd !== undefined ? !!codeH && bdgCodeNorm_(id.cd) === codeH         // heredado ?cd=
+    : true;                                                                   // heredado ?k=&fe= (sin H, como el original)
+  if (!codeOk) {
+    return { status: 'revoked', brand: brand, message: 'La boleta ya ha finalizado o este enlace fue reemplazado. Solicita un enlace actualizado.' };
   }
 
   var ticket = bdgTicketFromRow_(id.numero, row);
@@ -64,10 +66,10 @@ function bdgResolve_(params) {
 }
 
 /**
- * Determina número (normalizado a 4 dígitos) y vencimiento (días desde 2000-01-01 | null).
- *  - ?t=TOKEN                 → formato nuevo (recomendado)
- *  - ?k=HMAC&fe=… | ?k=HMAC&cd=…   → enlaces heredados
- *  - ?n=NUM&cd=…              → heredado; ?n=NUM&fe=… NO se acepta (sería falsificable)
+ * Determina número (normalizado a 4 dígitos), vencimiento (días desde 2000-01-01 | null) y prueba del código H.
+ *  - ?t=TOKEN                       → formato actual: número + vencimiento + huella de H, cifrados y firmados
+ *  - ?k=…&fe= | ?k=…&cd= | ?n=…&cd= → enlaces del sistema anterior: DESACTIVADOS salvo Script Property
+ *    BDG_LEGACY = si  (?k=&fe= sin firma permite alargar el vencimiento y ?n=&cd= admite adivinar códigos cortos)
  */
 function bdgIdentify_(params) {
   var t = String(params.t || '').trim();
@@ -76,7 +78,11 @@ function bdgIdentify_(params) {
     if (!dec) return { error: 'Enlace inválido o alterado.' };
     var norm = bdgNorm_(dec.numero);
     if (!norm) return { error: 'Enlace inválido.' };
-    return { numero: norm, until: dec.until };
+    return { numero: norm, until: dec.until, codeHash: dec.codeHash };
+  }
+
+  if (String(bdgProp_('BDG_LEGACY')).toLowerCase() !== 'si') {
+    return { error: 'Enlace inválido o incompleto. Solicita un enlace actualizado.' };
   }
 
   var k = String(params.k || params.code || '').trim();

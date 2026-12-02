@@ -63,6 +63,10 @@ test('estados sin boleta', () => {
   assert.equal(m.notice.title, 'Boleta vencida');
   assert.equal(m.until, '30/11/2026');
   assert.equal(toModel({ status: 'raro' }).status, 'error');
+  const r = toModel({ status: 'revoked', brand: { company: 'X' }, message: 'La boleta ya ha finalizado' });
+  assert.equal(r.status, 'revoked');
+  assert.equal(r.notice.title, 'Boleta no válida');
+  assert.equal(r.ticket, undefined, 'una boleta anulada no tiene datos que pintar');
   assert.equal(isoToText('mal'), '');
   assert.equal(slug('Rifas Ñandú & Cía'), 'Rifas-Nandu-Cia');
 });

@@ -11,30 +11,33 @@ const NOW = '2026-12-01T15:00:00Z'; // 10:00 en Bogotá
 function gas(opts = {}) {
   return createGas({ sheets: book(), props: { SECRET_KEY: TEST_SECRET, SPREADSHEET_ID: SHEET_ID, BDG_PAGES_URL: 'https://demo.github.io/boletas/' }, now: NOW, ...opts });
 }
+/** Códigos de la columna H del libro de prueba (dev/fixtures.mjs). */
+const CODES = { 1: '000123', 27: '777', 427: '4271', 9999: '1', 5555: 'X' };
+const T = (g, n, f = '', c = CODES[Number(n)]) => g.ctx.BOLETA_TOKEN(n, f, c);
 const hmacHex = (msg, key = TEST_SECRET) => crypto.createHmac('sha256', key).update(msg).digest('hex');
 
-test('token: ida y vuelta, 22 caracteres, número no legible', () => {
+test('token: ida y vuelta, 27 caracteres, número y código H no legibles', () => {
   const g = gas();
   for (const [n, f] of [['1', '31/12/2026'], ['0427', '2027-01-15'], [9999, ''], ['27', '1/2/2030']]) {
-    const t = g.ctx.BOLETA_TOKEN(n, f);
-    assert.match(t, /^[A-Za-z0-9_-]{22}$/);
+    const t = T(g, n, f);
+    assert.match(t, /^[A-Za-z0-9_-]{27}$/);
     const d = g.ctx.bdgTokenDecode_(t);
     assert.equal(d.numero, Number(n));
     if (f) assert.equal(g.ctx.bdgIso_(d.until), g.ctx.bdgIso_(g.ctx.bdgParseDate_(f, false, true)));
     else assert.equal(d.until, null);
   }
   // fecha día/mes (Colombia) en el generador
-  assert.equal(g.ctx.bdgIso_(g.ctx.bdgTokenDecode_(g.ctx.BOLETA_TOKEN('1', '1/2/2030')).until), '2030-02-01');
+  assert.equal(g.ctx.bdgIso_(g.ctx.bdgTokenDecode_(T(g, '1', '1/2/2030')).until), '2030-02-01');
   // mismos datos → mismo token; número distinto → token sin parecido
-  assert.equal(g.ctx.BOLETA_TOKEN('1', '31/12/2026'), g.ctx.BOLETA_TOKEN(1, '2026-12-31'));
-  assert.notEqual(g.ctx.BOLETA_TOKEN('1', '31/12/2026').slice(0, 8), g.ctx.BOLETA_TOKEN('2', '31/12/2026').slice(0, 8));
+  assert.equal(T(g, '1', '31/12/2026'), T(g, 1, '2026-12-31'));
+  assert.notEqual(T(g, '1', '31/12/2026').slice(0, 8), T(g, '2', '31/12/2026', '777').slice(0, 8));
 });
 
 test('token: cualquier alteración se rechaza', () => {
   const g = gas();
-  const t = g.ctx.BOLETA_TOKEN('27', '31/12/2026');
+  const t = T(g, '27', '31/12/2026');
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-  for (let i = 0; i < 21; i++) {           // el último carácter tiene bits de relleno
+  for (let i = 0; i < 26; i++) {           // el último carácter tiene bits de relleno
     const c = alphabet[(alphabet.indexOf(t[i]) + 1) % 64];
     const bad = t.slice(0, i) + c + t.slice(i + 1);
     assert.equal(g.ctx.bdgTokenDecode_(bad), null, 'posición ' + i);
@@ -48,7 +51,7 @@ test('token: cualquier alteración se rechaza', () => {
 
 test('API ?t=: boleta válida con datos y sello, sin ID del libro ni clave', () => {
   const g = gas();
-  const res = g.request({ api: '1', t: g.ctx.BOLETA_TOKEN('27', '31/12/2026') });
+  const res = g.request({ api: '1', t: T(g, '27', '31/12/2026') });
   assert.equal(res.status, 'ok');
   assert.deepEqual(res.ticket, { number: '0027', found: true, name: 'Juan Pérez', phone: '311 555 0000', address: 'Calle 10 # 5-20', paid: 20000, due: 30000 });
   assert.equal(res.until, '2026-12-31');
@@ -61,16 +64,17 @@ test('API ?t=: boleta válida con datos y sello, sin ID del libro ni clave', () 
   assert.ok(!raw.includes(SHEET_ID), 'no expone el ID del libro');
   assert.ok(!raw.includes(TEST_SECRET), 'no expone la clave');
   assert.ok(!raw.includes('777'), 'no expone el código de la columna H');
+  assert.ok(!T(g, '27', '31/12/2026').includes('777'), 'el código H no viaja legible en la URL');
 });
 
 test('API: vencida el día siguiente, válida el mismo día (hora Bogotá)', () => {
   const g = gas();
-  assert.equal(g.request({ t: g.ctx.BOLETA_TOKEN('1', '30/11/2026') }).status, 'expired');
-  assert.equal(g.request({ t: g.ctx.BOLETA_TOKEN('1', '01/12/2026') }).status, 'ok');
+  assert.equal(g.request({ t: T(g, '1', '30/11/2026') }).status, 'expired');
+  assert.equal(g.request({ t: T(g, '1', '01/12/2026') }).status, 'ok');
   // 23:30 del 1-dic en Bogotá = 04:30Z del 2-dic: sigue siendo 1-dic
   const late = createGas({ sheets: book(), props: { SECRET_KEY: TEST_SECRET }, now: '2026-12-02T04:30:00Z' });
-  assert.equal(late.request({ t: late.ctx.BOLETA_TOKEN('1', '01/12/2026') }).status, 'ok');
-  const exp = g.request({ t: g.ctx.BOLETA_TOKEN('1', '30/11/2026') });
+  assert.equal(late.request({ t: T(late, '1', '01/12/2026') }).status, 'ok');
+  const exp = g.request({ t: T(g, '1', '30/11/2026') });
   assert.equal(exp.until, '2026-11-30');
   assert.equal(exp.ticket, undefined, 'una boleta vencida no devuelve datos personales');
 });
@@ -82,17 +86,48 @@ test('API: token inválido / sin parámetros', () => {
   assert.equal(g.request({ n: '0027', fe: '31122030' }).status, 'invalid', 'número plano + fe es falsificable: no se acepta');
 });
 
-test('API: boleta no registrada en el libro', () => {
+test('API: boleta no registrada en el libro → anulada (no hay código H con qué comparar)', () => {
   const g = gas();
-  const res = g.request({ t: g.ctx.BOLETA_TOKEN('5555', '') });
-  assert.equal(res.status, 'ok');
-  assert.equal(res.ticket.found, false);
-  assert.equal(res.ticket.number, '5555');
-  assert.equal(res.until, null);
+  const res = g.request({ t: T(g, '5555', '') });
+  assert.equal(res.status, 'revoked');
+  assert.equal(res.ticket, undefined);
 });
 
-test('enlaces heredados: ?k= con fe firmada, fe simple y cd', () => {
+test('columna H: debe coincidir; si cambia o está vacía, se alerta y no se muestra nada', () => {
+  const b = book();
+  const g = createGas({ sheets: b, props: { SECRET_KEY: TEST_SECRET }, now: NOW });
+  const t = T(g, '27', '31/12/2026');
+  assert.equal(g.request({ t }).status, 'ok');
+  // ceros a la izquierda y espacios no cuentan (igual que el original)
+  assert.equal(g.request({ t: T(g, '27', '31/12/2026', ' 0777 ') }).status, 'ok');
+  assert.equal(g.request({ t: T(g, '27', '31/12/2026', '778') }).status, 'revoked');
+  // se reasigna la boleta: cambia H → el enlace anterior queda anulado
+  b.Numero_De_Rifas[2][7] = '888';
+  g.newExecution();
+  const r = g.request({ t });
+  assert.equal(r.status, 'revoked');
+  assert.equal(r.ticket, undefined, 'no devuelve datos personales');
+  assert.equal(r.security, undefined);
+  assert.match(r.message, /finalizado/);
+  // H vacía → anulada
+  b.Numero_De_Rifas[2][7] = '';
+  g.newExecution();
+  assert.equal(g.request({ t }).status, 'revoked');
+  // nuevo enlace con el código nuevo → válido
+  b.Numero_De_Rifas[2][7] = '888';
+  g.newExecution();
+  assert.equal(g.request({ t: T(g, '27', '31/12/2026', '888') }).status, 'ok');
+});
+
+test('enlaces del sistema anterior: desactivados por defecto', () => {
   const g = gas();
+  assert.equal(g.request({ k: hmacHex('0027'), cd: '777' }).status, 'invalid');
+  assert.equal(g.request({ n: '1', cd: '123' }).status, 'invalid', 'n+cd permitiría adivinar códigos cortos');
+  assert.equal(g.request({ k: hmacHex('0027'), fe: '2026-12-01' }).status, 'invalid', 'fe sin firma permitiría alargar el vencimiento');
+});
+
+test('enlaces heredados (BDG_LEGACY=si): ?k= con fe firmada, fe simple y cd', () => {
+  const g = gas({ props: { SECRET_KEY: TEST_SECRET, BDG_LEGACY: 'si' } });
   const k = hmacHex('0027');
   const payload = Buffer.from('31122026').toString('base64url');
   const feSigned = payload + '.' + hmacHex(payload);
@@ -101,7 +136,7 @@ test('enlaces heredados: ?k= con fe firmada, fe simple y cd', () => {
   assert.equal(g.request({ k, fe: '30112026' }).status, 'expired');
   assert.equal(g.request({ k, fe: '2026-12-01' }).status, 'ok');
   assert.equal(g.request({ k, cd: '0777' }).status, 'ok', 'cd ignora ceros a la izquierda');
-  assert.equal(g.request({ k, cd: '778' }).status, 'invalid');
+  assert.equal(g.request({ k, cd: '778' }).status, 'revoked');
   assert.equal(g.request({ n: '1', cd: '123' }).status, 'ok');
   assert.equal(g.request({ k: hmacHex('0027', 'otra') , fe: '2026-12-01' }).status, 'invalid');
   assert.equal(g.request({ k }).status, 'invalid', 'sin cd ni fe');
@@ -111,15 +146,15 @@ test('control del servidor AQ2', () => {
   const b = book();
   b.Notificaciones[1][42] = '30/11/2026';
   let g = createGas({ sheets: b, props: { SECRET_KEY: TEST_SECRET }, now: NOW });
-  let r = g.request({ t: g.ctx.BOLETA_TOKEN('1', '') });
+  let r = g.request({ t: T(g, '1', '') });
   assert.equal(r.status, 'paused');
   assert.equal(r.ticket, undefined);
   b.Notificaciones[1][42] = new Date(Date.UTC(2026, 11, 1, 17));
   g = createGas({ sheets: b, props: { SECRET_KEY: TEST_SECRET }, now: NOW });
-  assert.equal(g.request({ t: g.ctx.BOLETA_TOKEN('1', '') }).status, 'ok');
+  assert.equal(g.request({ t: T(g, '1', '') }).status, 'ok');
   b.Notificaciones[1][42] = 'basura';
   g = createGas({ sheets: b, props: { SECRET_KEY: TEST_SECRET }, now: NOW });
-  assert.equal(g.request({ t: g.ctx.BOLETA_TOKEN('1', '') }).status, 'paused');
+  assert.equal(g.request({ t: T(g, '1', '') }).status, 'paused');
 });
 
 test('importes: misma semántica que el sistema actual', () => {
@@ -140,7 +175,7 @@ test('tema, términos y mensaje desde Notificaciones', () => {
   b.Notificaciones[6][1] = 4; b.Notificaciones[7][1] = 'No'; b.Notificaciones[8][1] = 'Hola {nombre}';
   const g = createGas({ sheets: b, props: { SECRET_KEY: TEST_SECRET }, now: NOW });
   g.ctx.BDG_CFG.DEV_LOCALHOST = true;
-  const r = g.request({ t: g.ctx.BOLETA_TOKEN('1', '') });
+  const r = g.request({ t: T(g, '1', '') });
   assert.equal(r.brand.theme, 'aurora');
   assert.equal(r.brand.terms, '');
   assert.equal(r.brand.shareText, 'Hola {nombre}');
@@ -157,7 +192,7 @@ test('enlaces de Drive se convierten en imagen directa', () => {
 test('rendimiento: configuración cacheada y fila indexada', () => {
   const b = book();
   const g = createGas({ sheets: b, props: { SECRET_KEY: TEST_SECRET }, now: NOW });
-  const t = g.ctx.BOLETA_TOKEN('27', '');
+  const t = T(g, '27', '');
   g.request({ t });
   g.newExecution();
   assert.ok(g.cacheStore.has('bdg:cfg:v1'));
@@ -179,11 +214,13 @@ test('proxy de imágenes: solo nombres permitidos, URL siempre del libro', () =>
 
 test('BOLETA_ENLACE con rangos', () => {
   const g = gas();
-  const out = g.ctx.BOLETA_ENLACE([['1'], ['27'], ['']], [['31/12/2026'], [''], ['']]);
-  assert.equal(out.length, 3);
-  assert.match(out[0][0], /^https:\/\/demo\.github\.io\/boletas\/\?t=[A-Za-z0-9_-]{22}$/);
+  const out = g.ctx.BOLETA_ENLACE([['1'], ['27'], [''], ['100']], [['31/12/2026'], [''], [''], ['']], [['000123'], ['777'], [''], ['']]);
+  assert.equal(out.length, 4);
+  assert.match(out[0][0], /^https:\/\/demo\.github\.io\/boletas\/\?t=[A-Za-z0-9_-]{27}$/);
   assert.match(out[1][0], /\?t=/);
   assert.equal(out[2][0], '');
-  assert.equal(g.ctx.BOLETA_TOKEN('abc', ''), 'Número inválido');
-  assert.equal(g.ctx.BOLETA_TOKEN('1', '32/13/2026'), 'Fecha inválida');
+  assert.equal(out[3][0], 'Sin código en columna H');
+  assert.match(g.ctx.BOLETA_ENLACE('1', ''), /Falta el 3.er argumento/);
+  assert.equal(g.ctx.BOLETA_TOKEN('abc', '', '1'), 'Número inválido');
+  assert.equal(g.ctx.BOLETA_TOKEN('1', '32/13/2026', '1'), 'Fecha inválida');
 });

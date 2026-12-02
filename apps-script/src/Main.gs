@@ -20,10 +20,12 @@ function bdgVerificarInstalacion() {
   Logger.log('Libro OK · negocio: ' + (cfg.company || '(Configuracion!B2 vacío)') + ' · tema: ' + cfg.theme);
   var hoja = bdgSs_().getSheetByName(BDG_CFG.SHEET_TICKETS);
   if (!hoja) throw new Error('No existe la hoja ' + BDG_CFG.SHEET_TICKETS);
-  var primera = bdgNorm_(hoja.getRange('A2').getValue());
-  Logger.log('Hoja de boletas OK · primera boleta: ' + (primera || '(A2 vacío)'));
-  if (primera) {
-    Logger.log('Enlace de prueba (vence en 30 días): ' + BOLETA_ENLACE(primera, bdgIso_(bdgToday_() + 30)));
-    Logger.log('Respuesta: ' + JSON.stringify(bdgResolve_({ t: BOLETA_TOKEN(primera, '') }).status));
+  var fila = hoja.getRange('A2:H2').getValues()[0];
+  var primera = bdgNorm_(fila[0]), codigo = fila[7];
+  Logger.log('Hoja de boletas OK · primera boleta: ' + (primera || '(A2 vacío)') + ' · código H: ' + (bdgCodeNorm_(codigo) ? 'sí' : 'VACÍO'));
+  if (primera && bdgCodeNorm_(codigo)) {
+    Logger.log('Enlace de prueba (vence en 30 días): ' + BOLETA_ENLACE(primera, bdgIso_(bdgToday_() + 30), codigo));
+    Logger.log('Respuesta con código correcto: ' + bdgResolve_({ t: BOLETA_TOKEN(primera, '', codigo) }).status + ' (esperado: ok)');
+    Logger.log('Respuesta con código distinto: ' + bdgResolve_({ t: BOLETA_TOKEN(primera, '', String(codigo) + 'X') }).status + ' (esperado: revoked)');
   }
 }

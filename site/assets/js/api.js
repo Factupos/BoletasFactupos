@@ -33,9 +33,13 @@ export function cached() {
   } catch { return null; }
 }
 
+/** Guarda solo respuestas válidas; una boleta anulada, vencida o pausada borra la copia de la sesión. */
 function remember(data) {
-  if (!data || data.status !== 'ok') return;
-  try { sessionStorage.setItem(CACHE_PREFIX + boot.query, JSON.stringify({ at: Date.now(), data })); } catch { /* lleno o bloqueado */ }
+  if (!data || !data.status) return;
+  try {
+    if (data.status === 'ok') sessionStorage.setItem(CACHE_PREFIX + boot.query, JSON.stringify({ at: Date.now(), data }));
+    else if (data.status !== 'error') sessionStorage.removeItem(CACHE_PREFIX + boot.query);
+  } catch { /* lleno o bloqueado */ }
 }
 
 /** Datos de la boleta: usa la petición ya lanzada por boot.js; un reintento ante fallo de red. */

@@ -11,18 +11,24 @@ Navegador ──GET ?api=1&t=TOKEN──▶ Apps Script BoletaAPI ──▶ Goog
 
 ## Enlace de la boleta
 
-`https://factupos.github.io/Boletatoyoclasicos/?t=TOKEN` — `TOKEN` (22 caracteres) lleva **número + vencimiento**
-cifrados y firmados con HMAC‑SHA256. No se puede leer el número ni alterar la fecha:
-cualquier cambio invalida el enlace. Se genera en la hoja con:
+`https://factupos.github.io/Boletatoyoclasicos/?t=TOKEN` — `TOKEN` (27 caracteres) lleva
+**número + vencimiento + huella del código de la columna H**, cifrados y firmados con HMAC‑SHA256.
+No se puede leer el número ni el código, ni alterar nada: cualquier cambio invalida el enlace.
+
+**Columna H (igual que el sistema original con `CD`):** la API compara el código del enlace con el
+valor actual de la columna H (sin espacios ni ceros a la izquierda). Si H está vacía o es distinta
+—por ejemplo, porque la boleta se reasignó y se cambió el código— la página muestra la alerta
+**"Boleta no válida"** y no enseña ningún dato. Cambiar H anula al instante todos los enlaces anteriores.
 
 ```
-=BOLETA_ENLACE(A2; L2)                 → enlace completo (L2 = fecha de vencimiento; vacía = sin vencimiento)
-=BOLETA_ENLACE(A2:A500; L2:L500)       → toda la columna de una vez
-=BOLETA_TOKEN(A2; L2)                  → solo el token
+=BOLETA_ENLACE(A2; L2; H2)                   → enlace completo (L = vencimiento, vacía = sin vencimiento; H = código)
+=BOLETA_ENLACE(A2:A500; L2:L500; H2:H500)    → toda la columna de una vez
+=BOLETA_TOKEN(A2; L2; H2)                    → solo el token
 ```
 
-Los enlaces antiguos `?k=…&fe=…` y `?k=…&cd=…` también funcionan en la página nueva
-(solo cambiando la dirección base). `?n=…&fe=…` se rechaza a propósito: era falsificable.
+Los enlaces del sistema anterior (`?k=`, `?n=`, `?cd=`, `?fe=`) están **desactivados**: `?k=&fe=` sin firma
+permitía alargar el vencimiento y `?n=&cd=` permitía adivinar códigos cortos. Solo si hiciera falta,
+se reactivan con la propiedad del script `BDG_LEGACY = si`.
 
 ## Configuración del libro (igual que la app actual)
 
@@ -64,7 +70,7 @@ El código fuente está en `apps-script/src/` (Token, Api, Enlaces, Main). `npm 
 1. En el libro: **Extensiones → Apps Script → + Archivo → Script** `EnlacesLibro` → pegar `apps-script/dist/EnlacesLibro.gs`.
    No toca la app actual (no tiene `doGet`, no lee ni descarga nada); usa la constante `SECRET_KEY` que ya existe.
 2. Propiedad del script `BDG_PAGES_URL` = la misma URL de la página.
-3. En la hoja: `=BOLETA_ENLACE(A2; L2)`.
+3. En la hoja: `=BOLETA_ENLACE(A2; L2; H2)`.
 
 ### 3. GitHub Pages (repositorio `Boletatoyoclasicos`)
 1. Poner la URL `/exec` de BoletaAPI en `site/assets/config.js` → `API_URL`.
@@ -74,7 +80,7 @@ El código fuente está en `apps-script/src/` (Token, Api, Enlaces, Main). `npm 
 ## Desarrollo local
 
 ```bash
-npm test          # 26 pruebas: token, enlaces heredados, vencimiento (hora Bogotá), AQ2, importes, privacidad
+npm test          # 29 pruebas: token, columna H, enlaces heredados, vencimiento (hora Bogotá), AQ2, importes, privacidad
 npm run dev       # http://localhost:5173/dev → enlaces de prueba con datos ficticios
 DELAY=2000 npm run dev   # simula la latencia de Apps Script
 ```
@@ -88,7 +94,7 @@ sobre un libro ficticio (`dev/fixtures.mjs`). No toca el libro real.
 - El esqueleto se pinta al instante; en una segunda apertura se muestra la última versión mientras llega la nueva.
 - Servidor: configuración en caché y fila de la boleta indexada (una lectura al libro por apertura).
 - La imagen se prepara en segundo plano tras el primer pintado, así compartir es inmediato (requisito de Safari).
-- Service worker: la carcasa carga desde caché; los datos nunca se cachean en él.
+- Service worker: red primero (siempre la última versión) con caché de respaldo sin conexión; los datos nunca se cachean en él.
 
 ## Seguridad
 
@@ -96,4 +102,8 @@ sobre un libro ficticio (`dev/fixtures.mjs`). No toca el libro real.
 - `API_URL` no se puede cambiar por la URL (evita páginas falsas con datos inventados).
 - CSP estricta, `no-referrer` (el token no se filtra a terceros), `noindex`, y los datos se pintan siempre con `textContent`.
 - El proxy de imágenes solo sirve las URL que están en el libro (no acepta URL del cliente).
-- Las boletas vencidas o pausadas no devuelven datos personales.
+- Las boletas vencidas, pausadas o anuladas (columna H distinta o vacía) no devuelven datos personales.
+- El código de la columna H nunca viaja legible: solo su huella, cifrada dentro del token.
+- Firma de 80 bits: adivinar un enlace válido por fuerza bruta contra Apps Script es inviable.
+- Al anularse una boleta, la página borra también la copia guardada en la sesión del navegador.
+- BoletaAPI tiene permiso de hojas de cálculo (lo exige `openById`), pero una prueba garantiza que el código no escribe.

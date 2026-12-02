@@ -140,6 +140,8 @@ img { max-width: 100%; }
 .notice-dates dt { font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
 .notice-dates dd { margin: 4px 0 0; font-weight: 800; }
 .notice .btn { margin-top: 18px; }
+html[data-state="revoked"] .notice, html[data-state="invalid"] .notice { border-color: rgba(255,90,90,.55); box-shadow: 0 30px 70px rgba(0,0,0,.5), 0 0 0 1px rgba(255,90,90,.25), 0 0 40px rgba(255,70,70,.18); }
+html[data-state="revoked"] .notice-title, html[data-state="invalid"] .notice-title { color: #ff8080; }
 
 /* ---------- Botones ---------- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 14px;

@@ -23,11 +23,13 @@ function bdgVerificarInstalacion() {
   Logger.log('Libro OK · negocio: ' + (cfg.company || '(Configuracion!B2 vacío)') + ' · tema: ' + cfg.theme);
   var hoja = bdgSs_().getSheetByName(BDG_CFG.SHEET_TICKETS);
   if (!hoja) throw new Error('No existe la hoja ' + BDG_CFG.SHEET_TICKETS);
-  var primera = bdgNorm_(hoja.getRange('A2').getValue());
-  Logger.log('Hoja de boletas OK · primera boleta: ' + (primera || '(A2 vacío)'));
-  if (primera) {
-    Logger.log('Enlace de prueba (vence en 30 días): ' + BOLETA_ENLACE(primera, bdgIso_(bdgToday_() + 30)));
-    Logger.log('Respuesta: ' + JSON.stringify(bdgResolve_({ t: BOLETA_TOKEN(primera, '') }).status));
+  var fila = hoja.getRange('A2:H2').getValues()[0];
+  var primera = bdgNorm_(fila[0]), codigo = fila[7];
+  Logger.log('Hoja de boletas OK · primera boleta: ' + (primera || '(A2 vacío)') + ' · código H: ' + (bdgCodeNorm_(codigo) ? 'sí' : 'VACÍO'));
+  if (primera && bdgCodeNorm_(codigo)) {
+    Logger.log('Enlace de prueba (vence en 30 días): ' + BOLETA_ENLACE(primera, bdgIso_(bdgToday_() + 30), codigo));
+    Logger.log('Respuesta con código correcto: ' + bdgResolve_({ t: BOLETA_TOKEN(primera, '', codigo) }).status + ' (esperado: ok)');
+    Logger.log('Respuesta con código distinto: ' + bdgResolve_({ t: BOLETA_TOKEN(primera, '', String(codigo) + 'X') }).status + ' (esperado: revoked)');
   }
 }
 
@@ -50,8 +52,9 @@ var BDG_CFG = {
   TTL_ROW: 21600,       // s · índice número → fila (se verifica en cada lectura)
   TTL_IMG: 21600,       // s · imágenes del proxy
   IMG_MAX_BYTES: 4 * 1024 * 1024,
-  TOKEN_VERSION: 1,
+  TOKEN_VERSION: 2,     // v2: incluye la huella del código de la columna H
   TAG_BYTES: 10,        // 80 bits de firma: imposible de adivinar por fuerza bruta en línea
+  CODE_BYTES: 4,        // huella del código H (cifrada dentro del token)
   DAY0: Date.UTC(2000, 0, 1),
   DEV_LOCALHOST: false  // solo pruebas locales: permite imágenes http://localhost
 };
@@ -71,18 +74,32 @@ function bdgSecret_() {
   return k;
 }
 
+/** Código de la columna H normalizado como en el sistema original (sin espacios ni ceros a la izquierda). */
+function bdgCodeNorm_(raw) {
+  return bdgStr_(raw).replace(/^0+/, '');
+}
+
+/** Huella del código H (4 bytes, hex). Va cifrada dentro del token: el código nunca aparece en la URL. */
+function bdgCodeHash_(code) {
+  return bdgHmacHex_(bdgSecret_() + '|bdg-h-v1', bdgCodeNorm_(code)).slice(0, BDG_CFG.CODE_BYTES * 2);
+}
+
 /**
- * Formato (16 bytes → 22 caracteres base64url):
- *   claro  = [versión, n2, n1, n0, d1, d0]   n = número (24 bits), d = días desde 2000-01-01 (0 = sin vencimiento)
+ * Formato v2 (20 bytes → 27 caracteres base64url):
+ *   claro  = [versión, n2, n1, n0, d1, d0, h0, h1, h2, h3]
+ *            n = número (24 bits) · d = días desde 2000-01-01 (0 = sin vencimiento) · h = huella del código H
  *   firma  = HMAC(clave|tag, hex(claro))[0..10]
- *   flujo  = HMAC(clave|enc, hex(firma))[0..6]
+ *   flujo  = HMAC(clave|enc, hex(firma))[0..10]
  *   token  = base64url( (claro XOR flujo) ‖ firma )
+ * Si el código de la columna H cambia, la huella deja de coincidir y el enlace queda anulado.
  */
-function bdgTokenEncode_(numero, untilDays) {
+function bdgTokenEncode_(numero, untilDays, codigo) {
   var n = Number(numero), d = untilDays === null || untilDays === undefined ? 0 : Number(untilDays);
   if (!(n >= 0 && n <= 0xFFFFFF && n % 1 === 0)) throw new Error('Número fuera de rango');
   if (!(d >= 0 && d <= 0xFFFF && d % 1 === 0)) throw new Error('Fecha fuera de rango');
-  var plain = [BDG_CFG.TOKEN_VERSION, (n >>> 16) & 255, (n >>> 8) & 255, n & 255, (d >>> 8) & 255, d & 255];
+  if (!bdgCodeNorm_(codigo)) throw new Error('Falta el código de la columna H');
+  var plain = [BDG_CFG.TOKEN_VERSION, (n >>> 16) & 255, (n >>> 8) & 255, n & 255, (d >>> 8) & 255, d & 255]
+    .concat(bdgHexToBytes_(bdgCodeHash_(codigo)));
   var key = bdgSecret_();
   var tag = bdgHexToBytes_(bdgHmacHex_(key + '|bdg-tag-v1', bdgBytesToHex_(plain))).slice(0, BDG_CFG.TAG_BYTES);
   var ks = bdgHexToBytes_(bdgHmacHex_(key + '|bdg-enc-v1', bdgBytesToHex_(tag)));
@@ -91,21 +108,26 @@ function bdgTokenEncode_(numero, untilDays) {
   return bdgB64urlEncode_(out.concat(tag));
 }
 
-/** → { numero, until (días | null) } o null si el token es inválido o fue alterado. */
+/** → { numero, until (días | null), codeHash (hex) } o null si el token es inválido o fue alterado. */
 function bdgTokenDecode_(token) {
-  if (!/^[A-Za-z0-9_-]{22}$/.test(token)) return null;
+  var PL = 6 + BDG_CFG.CODE_BYTES;
+  if (typeof token !== 'string' || token.length !== Math.ceil((PL + BDG_CFG.TAG_BYTES) * 4 / 3) || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
   var b = bdgB64urlDecode_(token);
-  if (!b || b.length !== 6 + BDG_CFG.TAG_BYTES) return null;
+  if (!b || b.length !== PL + BDG_CFG.TAG_BYTES) return null;
   var key = bdgSecret_();
-  var tag = b.slice(6);
+  var tag = b.slice(PL);
   var ks = bdgHexToBytes_(bdgHmacHex_(key + '|bdg-enc-v1', bdgBytesToHex_(tag)));
   var plain = [];
-  for (var i = 0; i < 6; i++) plain.push(b[i] ^ ks[i]);
+  for (var i = 0; i < PL; i++) plain.push(b[i] ^ ks[i]);
   if (plain[0] !== BDG_CFG.TOKEN_VERSION) return null;
   var expected = bdgHmacHex_(key + '|bdg-tag-v1', bdgBytesToHex_(plain)).slice(0, BDG_CFG.TAG_BYTES * 2);
   if (!bdgCtEq_(expected, bdgBytesToHex_(tag))) return null;
   var d = (plain[4] << 8) | plain[5];
-  return { numero: (plain[1] << 16) | (plain[2] << 8) | plain[3], until: d === 0 ? null : d };
+  return {
+    numero: (plain[1] << 16) | (plain[2] << 8) | plain[3],
+    until: d === 0 ? null : d,
+    codeHash: bdgBytesToHex_(plain.slice(6, PL))
+  };
 }
 
 function bdgStr_(v) { return v === null || v === undefined ? '' : String(v).trim(); }
@@ -282,14 +304,16 @@ function bdgResolve_(params) {
     };
   }
 
-  // 3) Datos de la boleta
+  // 3) Datos de la boleta + verificación contra la columna H (igual que el sistema original:
+  //    H vacía o distinta ⇒ "La boleta ya ha finalizado", sin mostrar ningún dato)
   var row = id.row || bdgFindTicket_(id.numero);
-  if (id.cd !== undefined) {
-    // Ruta heredada ?cd=: el código debe coincidir con la columna H (sin ceros a la izquierda)
-    var expected = String(row && row[7] !== undefined ? row[7] : '').trim().replace(/^0+/, '');
-    if (!expected || String(id.cd).replace(/^0+/, '') !== expected) {
-      return { status: 'invalid', brand: brand, message: 'La boleta ya ha finalizado' };
-    }
+  var codeH = row ? bdgCodeNorm_(row[7]) : '';
+  var codeOk = id.codeHash !== undefined
+    ? !!codeH && bdgCtEq_(bdgCodeHash_(codeH), id.codeHash)                 // token v2: huella cifrada
+    : id.cd !== undefined ? !!codeH && bdgCodeNorm_(id.cd) === codeH         // heredado ?cd=
+    : true;                                                                   // heredado ?k=&fe= (sin H, como el original)
+  if (!codeOk) {
+    return { status: 'revoked', brand: brand, message: 'La boleta ya ha finalizado o este enlace fue reemplazado. Solicita un enlace actualizado.' };
   }
 
   var ticket = bdgTicketFromRow_(id.numero, row);
@@ -304,10 +328,10 @@ function bdgResolve_(params) {
 }
 
 /**
- * Determina número (normalizado a 4 dígitos) y vencimiento (días desde 2000-01-01 | null).
- *  - ?t=TOKEN                 → formato nuevo (recomendado)
- *  - ?k=HMAC&fe=… | ?k=HMAC&cd=…   → enlaces heredados
- *  - ?n=NUM&cd=…              → heredado; ?n=NUM&fe=… NO se acepta (sería falsificable)
+ * Determina número (normalizado a 4 dígitos), vencimiento (días desde 2000-01-01 | null) y prueba del código H.
+ *  - ?t=TOKEN                       → formato actual: número + vencimiento + huella de H, cifrados y firmados
+ *  - ?k=…&fe= | ?k=…&cd= | ?n=…&cd= → enlaces del sistema anterior: DESACTIVADOS salvo Script Property
+ *    BDG_LEGACY = si  (?k=&fe= sin firma permite alargar el vencimiento y ?n=&cd= admite adivinar códigos cortos)
  */
 function bdgIdentify_(params) {
   var t = String(params.t || '').trim();
@@ -316,7 +340,11 @@ function bdgIdentify_(params) {
     if (!dec) return { error: 'Enlace inválido o alterado.' };
     var norm = bdgNorm_(dec.numero);
     if (!norm) return { error: 'Enlace inválido.' };
-    return { numero: norm, until: dec.until };
+    return { numero: norm, until: dec.until, codeHash: dec.codeHash };
+  }
+
+  if (String(bdgProp_('BDG_LEGACY')).toLowerCase() !== 'si') {
+    return { error: 'Enlace inválido o incompleto. Solicita un enlace actualizado.' };
   }
 
   var k = String(params.k || params.code || '').trim();
@@ -584,20 +612,22 @@ function bdgHttpsOk_(u) {
  */
 
 /**
- * Enlace público firmado de la boleta.
- * =BOLETA_ENLACE(A2; L2)      o con rangos: =BOLETA_ENLACE(A2:A100; L2:L100)
+ * Enlace público firmado de la boleta (número + vencimiento + código de la columna H).
+ * =BOLETA_ENLACE(A2; L2; H2)      o con rangos: =BOLETA_ENLACE(A2:A100; L2:L100; H2:H100)
+ * Si después cambia el código de la columna H, este enlace queda anulado.
  * @param {number|string} numero Número de boleta (0–9999).
  * @param {Date|string} vence Fecha de vencimiento (vacía = sin vencimiento).
+ * @param {string} codigo Código de la boleta (columna H).
  * @return Enlace listo para enviar.
  * @customfunction
  */
-function BOLETA_ENLACE(numero, vence) {
+function BOLETA_ENLACE(numero, vence, codigo) {
   var base = bdgProp_('BDG_PAGES_URL') || BDG_CFG.PAGES_URL;
   if (!base) return 'Configura BDG_PAGES_URL';
   base = base.replace(/[?#].*$/, '');
-  return bdgMap2_(numero, vence, function (n, f) {
-    var t = BOLETA_TOKEN(n, f);
-    return /^[A-Za-z0-9_-]{22}$/.test(t) ? base + '?t=' + t : t;
+  return bdgMap3_(numero, vence, codigo, function (n, f, c) {
+    var t = bdgTokenFor_(n, f, c);
+    return /^[A-Za-z0-9_-]{27}$/.test(t) ? base + '?t=' + t : t;
   });
 }
 
@@ -605,29 +635,32 @@ function BOLETA_ENLACE(numero, vence) {
  * Solo el token (?t=) de la boleta.
  * @param {number|string} numero Número de boleta.
  * @param {Date|string} vence Fecha de vencimiento (vacía = sin vencimiento).
+ * @param {string} codigo Código de la boleta (columna H).
  * @customfunction
  */
-function BOLETA_TOKEN(numero, vence) {
-  return bdgMap2_(numero, vence, function (n, f) {
-    if (n === '' || n === null || n === undefined) return '';
-    var norm = bdgNorm_(n);
-    if (!norm) return 'Número inválido';
-    var d = null;
-    if (f !== '' && f !== null && f !== undefined) {
-      d = bdgParseDate_(f, false, true);
-      if (d === null) return 'Fecha inválida';
-    }
-    return bdgTokenEncode_(Number(norm), d);
-  });
+function BOLETA_TOKEN(numero, vence, codigo) {
+  return bdgMap3_(numero, vence, codigo, bdgTokenFor_);
 }
 
-/** Aplica fn a valores sueltos o a rangos (columna) en paralelo. */
-function bdgMap2_(a, b, fn) {
-  if (Array.isArray(a)) {
-    return a.map(function (row, i) {
-      var bv = Array.isArray(b) ? (b[i] ? b[i][0] : '') : b;
-      return [fn(Array.isArray(row) ? row[0] : row, bv)];
-    });
+function bdgTokenFor_(n, f, c) {
+  if (n === '' || n === null || n === undefined) return '';
+  var norm = bdgNorm_(n);
+  if (!norm) return 'Número inválido';
+  if (c === undefined) return 'Falta el 3.er argumento: código (columna H)';
+  if (!bdgCodeNorm_(c)) return 'Sin código en columna H';
+  var d = null;
+  if (f !== '' && f !== null && f !== undefined) {
+    d = bdgParseDate_(f, false, true);
+    if (d === null) return 'Fecha inválida';
   }
-  return fn(a, Array.isArray(b) ? b[0][0] : b);
+  return bdgTokenEncode_(Number(norm), d, c);
+}
+
+/** Aplica fn a valores sueltos o a rangos (columnas) fila por fila. */
+function bdgMap3_(a, b, c, fn) {
+  var at = function (v, i) { return Array.isArray(v) ? (v[i] ? v[i][0] : '') : v; };
+  if (Array.isArray(a)) {
+    return a.map(function (row, i) { return [fn(Array.isArray(row) ? row[0] : row, at(b, i), at(c, i))]; });
+  }
+  return fn(a, at(b, 0), at(c, 0));
 }

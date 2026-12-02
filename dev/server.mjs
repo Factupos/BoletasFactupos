@@ -37,18 +37,18 @@ function devConfig() {
 }
 
 function devIndex() {
-  const t = (n, f) => gas.ctx.BOLETA_TOKEN(n, f);
+  const t = (n, f, c) => gas.ctx.BOLETA_TOKEN(n, f, c);
   const links = [
-    ['Pagada (0001) · nombre y dirección largos', `?t=${t('1', '31/12/2027')}`],
-    ['Con saldo (0027)', `?t=${t('27', '31/12/2027')}`],
-    ['Solo abonos (0427) · sin vencimiento', `?t=${t('427', '')}`],
-    ['Sin datos en el libro (0100)', `?t=${t('100', '31/12/2027')}`],
-    ['Textos extremos (9999)', `?t=${t('9999', '31/12/2027')}`],
-    ['No registrada (5555)', `?t=${t('5555', '')}`],
-    ['Vencida', `?t=${t('27', '01/01/2025')}`],
-    ['Token alterado', `?t=${t('27', '31/12/2027').replace(/^./, (c) => (c === 'A' ? 'B' : 'A'))}`],
+    ['Pagada (0001) · nombre y dirección largos', `?t=${t('1', '31/12/2027', '000123')}`],
+    ['Con saldo (0027)', `?t=${t('27', '31/12/2027', '777')}`],
+    ['Solo abonos (0427) · sin vencimiento', `?t=${t('427', '', '4271')}`],
+    ['Textos extremos (9999)', `?t=${t('9999', '31/12/2027', '1')}`],
+    ['Anulada: código H distinto (0027)', `?t=${t('27', '31/12/2027', '778')}`],
+    ['Anulada: no registrada (5555)', `?t=${t('5555', '', 'X')}`],
+    ['Vencida', `?t=${t('27', '01/01/2025', '777')}`],
+    ['Token alterado', `?t=${t('27', '31/12/2027', '777').replace(/^./, (c) => (c === 'A' ? 'B' : 'A'))}`],
     ['Sin parámetros', ''],
-    ['Heredado ?n=&cd=', '?n=1&cd=123']
+    ['Heredado ?n=&cd= (desactivado)', '?n=1&cd=123']
   ];
   const themes = ['neon', 'royal', 'candy', 'aurora', 'tropical', 'chrome'];
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BoletasDG · dev</title>

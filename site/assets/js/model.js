@@ -69,6 +69,7 @@ const NOTICES = {
   expired: { title: 'Boleta vencida', icon: '⌛' },
   paused: { title: 'Servicio en pausa', icon: '⏸' },
   invalid: { title: 'Enlace no válido', icon: '!' },
+  revoked: { title: 'Boleta no válida', icon: '⛔' },
   error: { title: 'No pudimos cargar la boleta', icon: '↻' },
   offline: { title: 'Sin conexión', icon: '↻' },
   missing: { title: 'Falta el enlace de la boleta', icon: '?' }
@@ -78,7 +79,7 @@ const NOTICES = {
 export function toModel(res, { pageUrl = '', shareTemplate = '' } = {}) {
   res = res || {};
   const brand = buildBrand(res.brand);
-  const status = ['ok', 'expired', 'paused', 'invalid', 'error'].includes(res.status) ? res.status : 'error';
+  const status = ['ok', 'expired', 'paused', 'invalid', 'revoked', 'error'].includes(res.status) ? res.status : 'error';
   const base = { status, brand, until: isoToText(res.until), today: isoToText(res.today) };
   if (status !== 'ok') {
     const n = NOTICES[status];

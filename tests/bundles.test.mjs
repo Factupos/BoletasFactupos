@@ -14,11 +14,14 @@ const NOW = '2026-12-01T15:00:00Z';
 test('el libro (clave en constante global, como el proyecto actual) genera enlaces que BoletaAPI acepta', () => {
   const libro = createGas({ files: BOOK_FILES, props: { BDG_PAGES_URL: 'https://demo.github.io/Boletatoyoclasicos/' }, globals: { SECRET_KEY: TEST_SECRET, SPREADSHEET_ID: 'x' }, now: NOW });
   const api = createGas({ sheets: book(), props: { SECRET_KEY: TEST_SECRET, SPREADSHEET_ID: 'x' }, now: NOW });
-  const url = libro.ctx.BOLETA_ENLACE('27', '31/12/2026');
-  assert.match(url, /^https:\/\/demo\.github\.io\/Boletatoyoclasicos\/\?t=[A-Za-z0-9_-]{22}$/);
+  const url = libro.ctx.BOLETA_ENLACE('27', '31/12/2026', '777');
+  assert.match(url, /^https:\/\/demo\.github\.io\/Boletatoyoclasicos\/\?t=[A-Za-z0-9_-]{27}$/);
   const res = api.request({ api: '1', t: new URL(url).searchParams.get('t') });
   assert.equal(res.status, 'ok');
   assert.equal(res.ticket.number, '0027');
+  // con otro código H el libro genera un enlace que la API anula
+  const bad = libro.ctx.BOLETA_ENLACE('27', '31/12/2026', '999');
+  assert.equal(api.request({ t: new URL(bad).searchParams.get('t') }).status, 'revoked');
 });
 
 test('archivos generados: sin declaraciones duplicadas y compilan', () => {

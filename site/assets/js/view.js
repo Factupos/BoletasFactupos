@@ -103,6 +103,7 @@ export function renderNotice(m, onRetry) {
   $('actions').hidden = true;
   const n = $('notice');
   n.hidden = false;
+  n.setAttribute('role', m.status === 'revoked' || m.status === 'invalid' ? 'alert' : 'status');
   setText('nCompany', m.brand.company === 'RIFAS' && !m.brand.logo ? '' : m.brand.company);
   setText('nTitle', m.notice.title);
   setText('nMsg', m.notice.message);

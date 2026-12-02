@@ -4,20 +4,22 @@
  */
 
 /**
- * Enlace público firmado de la boleta.
- * =BOLETA_ENLACE(A2; L2)      o con rangos: =BOLETA_ENLACE(A2:A100; L2:L100)
+ * Enlace público firmado de la boleta (número + vencimiento + código de la columna H).
+ * =BOLETA_ENLACE(A2; L2; H2)      o con rangos: =BOLETA_ENLACE(A2:A100; L2:L100; H2:H100)
+ * Si después cambia el código de la columna H, este enlace queda anulado.
  * @param {number|string} numero Número de boleta (0–9999).
  * @param {Date|string} vence Fecha de vencimiento (vacía = sin vencimiento).
+ * @param {string} codigo Código de la boleta (columna H).
  * @return Enlace listo para enviar.
  * @customfunction
  */
-function BOLETA_ENLACE(numero, vence) {
+function BOLETA_ENLACE(numero, vence, codigo) {
   var base = bdgProp_('BDG_PAGES_URL') || BDG_CFG.PAGES_URL;
   if (!base) return 'Configura BDG_PAGES_URL';
   base = base.replace(/[?#].*$/, '');
-  return bdgMap2_(numero, vence, function (n, f) {
-    var t = BOLETA_TOKEN(n, f);
-    return /^[A-Za-z0-9_-]{22}$/.test(t) ? base + '?t=' + t : t;
+  return bdgMap3_(numero, vence, codigo, function (n, f, c) {
+    var t = bdgTokenFor_(n, f, c);
+    return /^[A-Za-z0-9_-]{27}$/.test(t) ? base + '?t=' + t : t;
   });
 }
 
@@ -25,29 +27,32 @@ function BOLETA_ENLACE(numero, vence) {
  * Solo el token (?t=) de la boleta.
  * @param {number|string} numero Número de boleta.
  * @param {Date|string} vence Fecha de vencimiento (vacía = sin vencimiento).
+ * @param {string} codigo Código de la boleta (columna H).
  * @customfunction
  */
-function BOLETA_TOKEN(numero, vence) {
-  return bdgMap2_(numero, vence, function (n, f) {
-    if (n === '' || n === null || n === undefined) return '';
-    var norm = bdgNorm_(n);
-    if (!norm) return 'Número inválido';
-    var d = null;
-    if (f !== '' && f !== null && f !== undefined) {
-      d = bdgParseDate_(f, false, true);
-      if (d === null) return 'Fecha inválida';
-    }
-    return bdgTokenEncode_(Number(norm), d);
-  });
+function BOLETA_TOKEN(numero, vence, codigo) {
+  return bdgMap3_(numero, vence, codigo, bdgTokenFor_);
 }
 
-/** Aplica fn a valores sueltos o a rangos (columna) en paralelo. */
-function bdgMap2_(a, b, fn) {
-  if (Array.isArray(a)) {
-    return a.map(function (row, i) {
-      var bv = Array.isArray(b) ? (b[i] ? b[i][0] : '') : b;
-      return [fn(Array.isArray(row) ? row[0] : row, bv)];
-    });
+function bdgTokenFor_(n, f, c) {
+  if (n === '' || n === null || n === undefined) return '';
+  var norm = bdgNorm_(n);
+  if (!norm) return 'Número inválido';
+  if (c === undefined) return 'Falta el 3.er argumento: código (columna H)';
+  if (!bdgCodeNorm_(c)) return 'Sin código en columna H';
+  var d = null;
+  if (f !== '' && f !== null && f !== undefined) {
+    d = bdgParseDate_(f, false, true);
+    if (d === null) return 'Fecha inválida';
   }
-  return fn(a, Array.isArray(b) ? b[0][0] : b);
+  return bdgTokenEncode_(Number(norm), d, c);
+}
+
+/** Aplica fn a valores sueltos o a rangos (columnas) fila por fila. */
+function bdgMap3_(a, b, c, fn) {
+  var at = function (v, i) { return Array.isArray(v) ? (v[i] ? v[i][0] : '') : v; };
+  if (Array.isArray(a)) {
+    return a.map(function (row, i) { return [fn(Array.isArray(row) ? row[0] : row, at(b, i), at(c, i))]; });
+  }
+  return fn(a, at(b, 0), at(c, 0));
 }

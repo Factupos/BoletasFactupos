@@ -17,8 +17,9 @@ var BDG_CFG = {
   TTL_ROW: 21600,       // s · índice número → fila (se verifica en cada lectura)
   TTL_IMG: 21600,       // s · imágenes del proxy
   IMG_MAX_BYTES: 4 * 1024 * 1024,
-  TOKEN_VERSION: 1,
+  TOKEN_VERSION: 2,     // v2: incluye la huella del código de la columna H
   TAG_BYTES: 10,        // 80 bits de firma: imposible de adivinar por fuerza bruta en línea
+  CODE_BYTES: 4,        // huella del código H (cifrada dentro del token)
   DAY0: Date.UTC(2000, 0, 1),
   DEV_LOCALHOST: false  // solo pruebas locales: permite imágenes http://localhost
 };
@@ -38,18 +39,32 @@ function bdgSecret_() {
   return k;
 }
 
+/** Código de la columna H normalizado como en el sistema original (sin espacios ni ceros a la izquierda). */
+function bdgCodeNorm_(raw) {
+  return bdgStr_(raw).replace(/^0+/, '');
+}
+
+/** Huella del código H (4 bytes, hex). Va cifrada dentro del token: el código nunca aparece en la URL. */
+function bdgCodeHash_(code) {
+  return bdgHmacHex_(bdgSecret_() + '|bdg-h-v1', bdgCodeNorm_(code)).slice(0, BDG_CFG.CODE_BYTES * 2);
+}
+
 /**
- * Formato (16 bytes → 22 caracteres base64url):
- *   claro  = [versión, n2, n1, n0, d1, d0]   n = número (24 bits), d = días desde 2000-01-01 (0 = sin vencimiento)
+ * Formato v2 (20 bytes → 27 caracteres base64url):
+ *   claro  = [versión, n2, n1, n0, d1, d0, h0, h1, h2, h3]
+ *            n = número (24 bits) · d = días desde 2000-01-01 (0 = sin vencimiento) · h = huella del código H
  *   firma  = HMAC(clave|tag, hex(claro))[0..10]
- *   flujo  = HMAC(clave|enc, hex(firma))[0..6]
+ *   flujo  = HMAC(clave|enc, hex(firma))[0..10]
  *   token  = base64url( (claro XOR flujo) ‖ firma )
+ * Si el código de la columna H cambia, la huella deja de coincidir y el enlace queda anulado.
  */
-function bdgTokenEncode_(numero, untilDays) {
+function bdgTokenEncode_(numero, untilDays, codigo) {
   var n = Number(numero), d = untilDays === null || untilDays === undefined ? 0 : Number(untilDays);
   if (!(n >= 0 && n <= 0xFFFFFF && n % 1 === 0)) throw new Error('Número fuera de rango');
   if (!(d >= 0 && d <= 0xFFFF && d % 1 === 0)) throw new Error('Fecha fuera de rango');
-  var plain = [BDG_CFG.TOKEN_VERSION, (n >>> 16) & 255, (n >>> 8) & 255, n & 255, (d >>> 8) & 255, d & 255];
+  if (!bdgCodeNorm_(codigo)) throw new Error('Falta el código de la columna H');
+  var plain = [BDG_CFG.TOKEN_VERSION, (n >>> 16) & 255, (n >>> 8) & 255, n & 255, (d >>> 8) & 255, d & 255]
+    .concat(bdgHexToBytes_(bdgCodeHash_(codigo)));
   var key = bdgSecret_();
   var tag = bdgHexToBytes_(bdgHmacHex_(key + '|bdg-tag-v1', bdgBytesToHex_(plain))).slice(0, BDG_CFG.TAG_BYTES);
   var ks = bdgHexToBytes_(bdgHmacHex_(key + '|bdg-enc-v1', bdgBytesToHex_(tag)));
@@ -58,21 +73,26 @@ function bdgTokenEncode_(numero, untilDays) {
   return bdgB64urlEncode_(out.concat(tag));
 }
 
-/** → { numero, until (días | null) } o null si el token es inválido o fue alterado. */
+/** → { numero, until (días | null), codeHash (hex) } o null si el token es inválido o fue alterado. */
 function bdgTokenDecode_(token) {
-  if (!/^[A-Za-z0-9_-]{22}$/.test(token)) return null;
+  var PL = 6 + BDG_CFG.CODE_BYTES;
+  if (typeof token !== 'string' || token.length !== Math.ceil((PL + BDG_CFG.TAG_BYTES) * 4 / 3) || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
   var b = bdgB64urlDecode_(token);
-  if (!b || b.length !== 6 + BDG_CFG.TAG_BYTES) return null;
+  if (!b || b.length !== PL + BDG_CFG.TAG_BYTES) return null;
   var key = bdgSecret_();
-  var tag = b.slice(6);
+  var tag = b.slice(PL);
   var ks = bdgHexToBytes_(bdgHmacHex_(key + '|bdg-enc-v1', bdgBytesToHex_(tag)));
   var plain = [];
-  for (var i = 0; i < 6; i++) plain.push(b[i] ^ ks[i]);
+  for (var i = 0; i < PL; i++) plain.push(b[i] ^ ks[i]);
   if (plain[0] !== BDG_CFG.TOKEN_VERSION) return null;
   var expected = bdgHmacHex_(key + '|bdg-tag-v1', bdgBytesToHex_(plain)).slice(0, BDG_CFG.TAG_BYTES * 2);
   if (!bdgCtEq_(expected, bdgBytesToHex_(tag))) return null;
   var d = (plain[4] << 8) | plain[5];
-  return { numero: (plain[1] << 16) | (plain[2] << 8) | plain[3], until: d === 0 ? null : d };
+  return {
+    numero: (plain[1] << 16) | (plain[2] << 8) | plain[3],
+    until: d === 0 ? null : d,
+    codeHash: bdgBytesToHex_(plain.slice(6, PL))
+  };
 }
 
 function bdgStr_(v) { return v === null || v === undefined ? '' : String(v).trim(); }
