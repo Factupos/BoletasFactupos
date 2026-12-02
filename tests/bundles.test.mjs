@@ -12,10 +12,10 @@ import { book, TEST_SECRET } from '../dev/fixtures.mjs';
 const NOW = '2026-12-01T15:00:00Z';
 
 test('el libro (clave en constante global, como el proyecto actual) genera enlaces que BoletaAPI acepta', () => {
-  const libro = createGas({ files: BOOK_FILES, props: { BDG_PAGES_URL: 'https://demo.github.io/boletas-dg/' }, globals: { SECRET_KEY: TEST_SECRET, SPREADSHEET_ID: 'x' }, now: NOW });
+  const libro = createGas({ files: BOOK_FILES, props: { BDG_PAGES_URL: 'https://demo.github.io/Boletatoyoclasicos/' }, globals: { SECRET_KEY: TEST_SECRET, SPREADSHEET_ID: 'x' }, now: NOW });
   const api = createGas({ sheets: book(), props: { SECRET_KEY: TEST_SECRET, SPREADSHEET_ID: 'x' }, now: NOW });
   const url = libro.ctx.BOLETA_ENLACE('27', '31/12/2026');
-  assert.match(url, /^https:\/\/demo\.github\.io\/boletas-dg\/\?t=[A-Za-z0-9_-]{22}$/);
+  assert.match(url, /^https:\/\/demo\.github\.io\/Boletatoyoclasicos\/\?t=[A-Za-z0-9_-]{22}$/);
   const res = api.request({ api: '1', t: new URL(url).searchParams.get('t') });
   assert.equal(res.status, 'ok');
   assert.equal(res.ticket.number, '0027');

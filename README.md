@@ -11,7 +11,7 @@ Navegador ──GET ?api=1&t=TOKEN──▶ Apps Script BoletaAPI ──▶ Goog
 
 ## Enlace de la boleta
 
-`https://factupos.github.io/boletas-dg/?t=TOKEN` — `TOKEN` (22 caracteres) lleva **número + vencimiento**
+`https://factupos.github.io/Boletatoyoclasicos/?t=TOKEN` — `TOKEN` (22 caracteres) lleva **número + vencimiento**
 cifrados y firmados con HMAC‑SHA256. No se puede leer el número ni alterar la fecha:
 cualquier cambio invalida el enlace. Se genera en la hoja con:
 
@@ -54,7 +54,7 @@ El código fuente está en `apps-script/src/` (Token, Api, Enlaces, Main). `npm 
 4. **Propiedades de la secuencia de comandos**:
    - `SPREADSHEET_ID` = ID del libro (queda solo en el servidor).
    - `SECRET_KEY` = la misma clave del proyecto actual del libro (así valen los enlaces nuevos y los `?k=`).
-   - `BDG_PAGES_URL` = `https://factupos.github.io/boletas-dg/`
+   - `BDG_PAGES_URL` = `https://factupos.github.io/Boletatoyoclasicos/`
 5. Ejecutar `bdgVerificarInstalacion` (autoriza permisos y comprueba libro, hojas y un enlace de prueba).
 6. **Implementar → Nueva implementación → Aplicación web** · Ejecutar como: *Yo* · Acceso: *Cualquier usuario*.
    La cuenta del proyecto debe tener acceso al libro.
@@ -65,7 +65,7 @@ El código fuente está en `apps-script/src/` (Token, Api, Enlaces, Main). `npm 
 2. Propiedad del script `BDG_PAGES_URL` = la misma URL de la página.
 3. En la hoja: `=BOLETA_ENLACE(A2; L2)`.
 
-### 3. GitHub Pages (repositorio `boletas-dg`)
+### 3. GitHub Pages (repositorio `Boletatoyoclasicos`)
 1. Poner la URL `/exec` de BoletaAPI en `site/assets/config.js` → `API_URL`.
 2. Subir el repositorio → **Settings → Pages → Source: GitHub Actions**.
    El workflow ejecuta las pruebas y solo publica si pasan.

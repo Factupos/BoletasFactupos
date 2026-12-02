@@ -1,5 +1,5 @@
 {
-  "name": "boletas-dg",
+  "name": "boletatoyoclasicos",
   "private": true,
   "type": "module",
   "description": "Boleta pública en GitHub Pages + API JSON en Apps Script",
