@@ -419,7 +419,7 @@ export async function buildTicketImage(m, pal, { width = 1080, quality = 0.9, qr
   const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', quality));
   if (!blob) throw new Error('No se pudo generar la imagen');
   const file = new File([blob], m.share.filename, { type: 'image/jpeg', lastModified: Date.now() });
-  return { canvas, blob, file, objectUrl: URL.createObjectURL(blob), width: W, height: layout.H, bytes: blob.size };
+  return { kind: 'ticket', type: 'image/jpeg', canvas, blob, file, objectUrl: URL.createObjectURL(blob), width: W, height: layout.H, bytes: blob.size, png: () => canvasPng(canvas) };
 }
 
 /** PNG del mismo canvas (para copiar al portapapeles: los navegadores solo aceptan PNG). */

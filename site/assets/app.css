@@ -123,9 +123,15 @@ img { max-width: 100%; }
 @keyframes sk { to { background-position: -200% 0; } }
 
 /* ---------- Afiche ---------- */
+/* Afiche B2: archivo original a su proporción exacta (1440×1429), siempre reducido, nunca ampliado ni recortado → nítido. */
 .poster { margin: 0; }
-.poster-btn { display: block; width: 100%; padding: 0; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--card); cursor: zoom-in; }
-.poster-btn img { display: block; width: 100%; height: auto; }
+.poster-btn { position: relative; display: block; width: 100%; max-width: 1440px; margin: 0 auto; padding: 1px; border: 0; border-radius: var(--r); cursor: zoom-in;
+  background: linear-gradient(140deg, color-mix(in srgb, var(--a1) 60%, transparent), var(--line) 38%, var(--line) 62%, color-mix(in srgb, var(--a3) 55%, transparent));
+  box-shadow: 0 30px 60px -28px rgba(0,0,0,.75), 0 0 40px -18px color-mix(in srgb, var(--a2) 45%, transparent); transition: box-shadow .3s ease; }
+.poster-btn img { display: block; width: 100%; height: auto; aspect-ratio: var(--poster-ar, 1440 / 1429); object-fit: contain; border-radius: calc(var(--r) - 1px); background: var(--card); }
+.poster-btn::after { content: ""; position: absolute; inset: 1px; border-radius: calc(var(--r) - 1px); pointer-events: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.10), inset 0 0 0 1px rgba(255,255,255,.04); }
+.poster-btn:focus-visible { outline: 2px solid var(--a2); outline-offset: 4px; }
+@media (hover: hover) { .poster-btn:hover { box-shadow: 0 34px 70px -26px rgba(0,0,0,.8), 0 0 56px -14px color-mix(in srgb, var(--a2) 60%, transparent); } }
 
 /* ---------- Avisos ---------- */
 .notice { margin-top: 12vh; padding: 28px 22px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); text-align: center; box-shadow: 0 30px 70px rgba(0,0,0,.5); }
@@ -175,7 +181,7 @@ dialog::backdrop { background: rgba(2,4,12,.7); backdrop-filter: blur(4px); }
 .sheet-head h2 { margin: 0; font-size: 18px; }
 .x { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
 .sheet-preview { display: grid; place-items: center; max-height: 46dvh; overflow: hidden; border-radius: 16px; background: rgba(0,0,0,.25); }
-.sheet-preview img { max-height: 46dvh; width: auto; display: block; }
+.sheet-preview img { max-height: 46dvh; max-width: 100%; width: auto; height: auto; object-fit: contain; display: block; }
 .sheet-meta { margin: -6px 0 0; font: 12px var(--mono); color: var(--muted); text-align: center; }
 .sheet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sheet-grid .btn-primary { grid-column: 1 / -1; }

@@ -21,7 +21,8 @@ window.BDG_CONFIG = Object.freeze({
     '¡Gracias por participar y mucha suerte! 🍀'
   ].join('\n'),
 
-  // Imagen compartible: 1080 px de ancho (nítida en WhatsApp sin pesar), JPEG.
+  // Al compartir se envía el afiche ORIGINAL de Notificaciones!B2 (p. ej. WebP 1440×1429, sin recomprimir).
+  // Solo si no hay afiche se dibuja la boleta: 1080 px de ancho, JPEG.
   IMAGE: { width: 1080, quality: 0.9, qr: true },
 
   // Tiempo máximo de espera de la API (Apps Script puede tardar en "despertar").

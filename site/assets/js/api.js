@@ -62,8 +62,13 @@ export async function loadTicket() {
 
 /** Imagen del negocio vía servidor (cuando el origen no permite CORS para el canvas). */
 export async function proxiedImage(name) {
-  const r = await getJson(apiUrl({ img: name }), 15000);
-  if (r && r.status === 'ok' && /^data:image\//.test(r.dataUrl)) return r.dataUrl;
+  return (await proxiedImageRaw(name)).dataUrl;
+}
+
+/** Igual, con la marca `original` (el afiche B2 llega sin recomprimir cuando es posible). */
+export async function proxiedImageRaw(name) {
+  const r = await getJson(apiUrl({ img: name }), 20000);
+  if (r && r.status === 'ok' && /^data:image\//.test(r.dataUrl)) return r;
   throw new Error('proxy ' + (r && r.status));
 }
 

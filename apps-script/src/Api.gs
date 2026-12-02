@@ -303,8 +303,9 @@ function bdgProof_(numero, codigo) {
 }
 
 /**
- * Devuelve logo/hero/poster/terms como data URL para dibujarlos en el canvas de la
- * imagen compartible cuando el origen no permite CORS. La URL sale SOLO del libro.
+ * Devuelve logo/hero/poster/terms como data URL cuando el origen no permite CORS.
+ * La URL sale SOLO del libro. El afiche (B2) se entrega ORIGINAL: si está en Drive se
+ * descarga el archivo tal cual (sin la miniatura recomprimida); si falla, la miniatura.
  */
 function bdgImageProxy_(name) {
   var map = { logo: 'logo', hero: 'hero', poster: 'poster', terms: 'terms' };
@@ -312,36 +313,56 @@ function bdgImageProxy_(name) {
   var url = bdgConfig_()[map[name]];
   if (!bdgHttpsOk_(url)) return { status: 'empty' };
   var cache = bdgCache_();
-  var base = 'bdg:img:' + name + ':' + bdgHmacHex_('img', url).slice(0, 16);
+  var base = 'bdg:img2:' + name + ':' + bdgHmacHex_('img', url).slice(0, 16);
   if (cache) {
     var meta = cache.get(base);
     if (meta) {
-      var count = Number(meta), keys = [];
+      var head = meta.split('|'), count = Number(head[0]), keys = [];
       for (var i = 0; i < count; i++) keys.push(base + ':' + i);
       var parts = cache.getAll(keys), s = '';
       for (var j = 0; j < count; j++) { if (!parts[keys[j]]) { s = null; break; } s += parts[keys[j]]; }
-      if (s) return { status: 'ok', dataUrl: s };
+      if (s) return { status: 'ok', dataUrl: s, original: head[1] === '1' };
     }
   }
-  var res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true, headers: { Accept: 'image/avif,image/webp,image/png,image/jpeg,image/*' } });
-  if (res.getResponseCode() !== 200) return { status: 'unavailable' };
-  var blob = res.getBlob();
-  var type = String(blob.getContentType() || '').split(';')[0].toLowerCase();
-  if (!/^image\/(png|jpeg|gif|webp|avif)$/.test(type)) return { status: 'unavailable' };
-  var bytes = blob.getBytes();
-  if (bytes.length > BDG_CFG.IMG_MAX_BYTES) return { status: 'too-large' };
-  var dataUrl = 'data:' + type + ';base64,' + Utilities.base64Encode(bytes);
+  var orig = name === 'poster' ? bdgOriginalUrl_(url) : '';
+  var got = (orig && bdgFetchImage_(orig)) || null;
+  var isOriginal = !!(got && got.bytes);
+  if (!isOriginal) { got = bdgFetchImage_(url); isOriginal = !orig; }
+  if (!got) return { status: 'unavailable' };
+  if (got.tooLarge) return { status: 'too-large' };
+  var dataUrl = 'data:' + got.type + ';base64,' + Utilities.base64Encode(got.bytes);
   if (cache) {
     try {
       var CH = 90000, put = {}, n = Math.ceil(dataUrl.length / CH);
       if (n <= 60) {
         for (var p = 0; p < n; p++) put[base + ':' + p] = dataUrl.slice(p * CH, (p + 1) * CH);
         cache.putAll(put, BDG_CFG.TTL_IMG);
-        cache.put(base, String(n), BDG_CFG.TTL_IMG);
+        cache.put(base, n + '|' + (isOriginal ? '1' : '0'), BDG_CFG.TTL_IMG);
       }
     } catch (e) {}
   }
-  return { status: 'ok', dataUrl: dataUrl };
+  return { status: 'ok', dataUrl: dataUrl, original: isOriginal };
+}
+
+/** Descarga una imagen: { type, bytes } | { tooLarge } | null (no es imagen, error o no pública). */
+function bdgFetchImage_(url) {
+  var res;
+  try {
+    res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true, headers: { Accept: 'image/avif,image/webp,image/png,image/jpeg,image/*' } });
+  } catch (e) { return null; }
+  if (res.getResponseCode() !== 200) return null;
+  var blob = res.getBlob();
+  var type = String(blob.getContentType() || '').split(';')[0].toLowerCase();
+  if (!/^image\/(png|jpeg|gif|webp|avif)$/.test(type)) return null;
+  var bytes = blob.getBytes();
+  if (bytes.length > BDG_CFG.IMG_MAX_BYTES) return { tooLarge: true };
+  return { type: type, bytes: bytes };
+}
+
+/** Miniatura de Drive (generada por bdgImgUrl_) → descarga del archivo original, sin recomprimir. */
+function bdgOriginalUrl_(url) {
+  var m = String(url || '').match(/^https:\/\/drive\.google\.com\/thumbnail\?id=([A-Za-z0-9_-]+)/);
+  return m ? 'https://drive.google.com/uc?export=download&id=' + m[1] : '';
 }
 
 /** Ejecutar a mano tras cambiar logo, nombre, tema, AQ2… para verlo al instante. */

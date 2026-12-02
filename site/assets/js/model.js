@@ -99,6 +99,7 @@ export function toModel(res, { pageUrl = '', shareTemplate = '' } = {}) {
     ...base, ticket, security,
     share: {
       title: `Boleta ${ticket.number} · ${brand.company}`,
+      basename: `Boleta-${ticket.number}-${slug(brand.company)}`,
       filename: `Boleta-${ticket.number}-${slug(brand.company)}.jpg`,
       text: fillTemplate(template, {
         numero: ticket.number, nombre: ticket.found ? ticket.name : '', empresa: brand.company,

@@ -250,6 +250,41 @@ test('proxy de imágenes: solo nombres permitidos, URL siempre del libro', () =>
   assert.equal(g.request({ img: 'otra' }).status, 'invalid');
 });
 
+test('afiche B2: se entrega el archivo ORIGINAL de Drive (sin miniatura recomprimida)', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bdg-'));
+  const orig = path.join(dir, 'orig.webp'), thumb = path.join(dir, 'thumb.jpg');
+  fs.writeFileSync(orig, Buffer.from('RIFF....WEBPVP8 original'));
+  fs.writeFileSync(thumb, Buffer.from('jpeg-miniatura'));
+  const ORIG = 'https://drive.google.com/uc?export=download&id=AFICHE1';
+  const THUMB = 'https://drive.google.com/thumbnail?id=AFICHE1&sz=w1600';
+  const withPoster = (fetchMap) => {
+    const sheets = book();
+    sheets.Notificaciones[1][1] = 'https://drive.google.com/file/d/AFICHE1/view?usp=sharing';
+    return createGas({ sheets, props: { SECRET_KEY: TEST_SECRET, SPREADSHEET_ID: SHEET_ID }, now: NOW, fetchMap });
+  };
+  const g = withPoster({ [ORIG]: { type: 'image/webp', file: orig }, [THUMB]: { type: 'image/jpeg', file: thumb } });
+  const r = g.request({ img: 'poster' });
+  assert.equal(r.status, 'ok');
+  assert.equal(r.original, true);
+  assert.equal(r.dataUrl, 'data:image/webp;base64,' + fs.readFileSync(orig).toString('base64'));
+  g.newExecution();
+  const again = g.request({ img: 'poster' });               // desde la caché, conserva la marca
+  assert.equal(again.dataUrl, r.dataUrl);
+  assert.equal(again.original, true);
+  // Archivo no público (Drive responde HTML): respaldo con la miniatura, marcado como no original
+  const g2 = withPoster({ [THUMB]: { type: 'image/jpeg', file: thumb } });
+  const r2 = g2.request({ img: 'poster' });
+  assert.equal(r2.status, 'ok');
+  assert.equal(r2.original, false);
+  assert.match(r2.dataUrl, /^data:image\/jpeg;base64,/);
+  // El original nunca se pide para otras imágenes
+  assert.equal(g.ctx.bdgOriginalUrl_('https://x.com/a.png'), '');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('BOLETA_ENLACE con rangos', () => {
   const g = gas();
   const out = g.ctx.BOLETA_ENLACE([['1'], ['27'], [''], ['100']], [['31/12/2026'], [''], [''], ['']], [['000123'], ['777'], [''], ['']]);

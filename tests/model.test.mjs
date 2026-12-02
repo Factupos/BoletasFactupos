@@ -50,6 +50,7 @@ test('modelo completo y mensaje para compartir', () => {
   assert.equal(m.until, '31/12/2026');
   assert.equal(m.brand.terms, '');
   assert.equal(m.share.filename, 'Boleta-0027-Gran-Rifa-DG.jpg');
+  assert.equal(m.share.basename, 'Boleta-0027-Gran-Rifa-DG');
   assert.equal(m.share.text, '🎟️ 0027 · Gran Rifa DG\nJuan Pérez\n💳 Saldo pendiente: $ 30.000\nhttps://u.github.io/b/?t=abc');
 });
 

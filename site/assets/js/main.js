@@ -1,9 +1,10 @@
 /**
  * Orquestación: datos → vista → imagen compartible.
+ * Se comparte el afiche ORIGINAL de Notificaciones!B2; sin afiche, la boleta dibujada.
  */
-import { loadTicket, cached, proxiedImage, linkQuery } from './api.js';
+import { loadTicket, cached, proxiedImage, proxiedImageRaw, linkQuery } from './api.js';
 import { toModel, noticeModel, canonicalUrl } from './model.js';
-import { renderTicket, renderNotice, startClock, initViewer, openDialog, closeOnBackdrop } from './view.js';
+import { renderTicket, renderNotice, startClock, initViewer, openDialog, closeOnBackdrop, setPosterOriginal } from './view.js';
 import { applyTheme, palette } from './themes.js';
 import { initShare, prepare } from './share.js';
 
@@ -12,6 +13,8 @@ const $ = (id) => document.getElementById(id);
 let model = null;
 let viewer = null;
 let images = null;      // { logo, hero } promesas, cargadas una sola vez por URL
+let poster = null;      // { url, job } afiche original, descargado una sola vez por URL
+let posterFile = null;  // afiche ya descargado (para el visor)
 let lastKey = '';
 
 function modelFrom(res) {
@@ -29,13 +32,33 @@ function loadImages(brand) {
   return images;
 }
 
-function buildImage(m) {
+function loadPosterOnce(url) {
+  if (poster && poster.url === url) return poster.job;
+  const job = import('./poster.js').then((p) => p.loadPoster(url, proxiedImageRaw)).then((f) => {
+    posterFile = f;
+    setPosterOriginal(url, f);
+    return f;
+  });
+  job.catch(() => { if (poster && poster.job === job) poster = null; });   // permite reintentar
+  poster = { url, job };
+  return job;
+}
+
+function ticketJob(m) {
   const imgs = loadImages(m.brand);
-  const job = (async () => {
+  return (async () => {
     const t = await import('./ticket-image.js');
     const [logo, hero] = await Promise.all([imgs.logo, imgs.hero, t.fontsReady()]);
     return t.buildTicketImage(m, palette(m.brand.theme), { ...(cfg.IMAGE || {}), images: { logo, hero } });
   })();
+}
+
+function buildImage(m) {
+  const job = m.brand.poster
+    ? Promise.all([loadPosterOnce(m.brand.poster), import('./poster.js')])
+      .then(([f, p]) => p.posterShareImage(f, m.share.basename))
+      .catch(() => ticketJob(m))
+    : ticketJob(m);
   prepare(job, m);
   return job;
 }
@@ -79,8 +102,9 @@ async function retry() {
 function initUi() {
   initShare();
   viewer = initViewer();
-  const poster = () => model && viewer.open(model.brand.poster, 'Premios', () => proxiedImage('poster'));
-  $('posterBtn').addEventListener('click', poster);
+  const openPoster = () => model && viewer.open(posterFile && poster && poster.url === model.brand.poster ? posterFile.displayUrl : model.brand.poster,
+    'Premios', () => proxiedImage('poster'));
+  $('posterBtn').addEventListener('click', openPoster);
   $('termsBtn').addEventListener('click', () => model && viewer.open(model.brand.terms, 'Términos y condiciones', () => proxiedImage('terms')));
   const sec = $('secDialog');
   closeOnBackdrop(sec);

@@ -37,7 +37,7 @@ fs.writeFileSync(path.join(out, 'logo.png'), png(256, 256, (x, y) => {
   return d < star ? [255, 200, 40] : [200, 20, 60];
 }));
 fs.writeFileSync(path.join(out, 'hero.png'), png(800, 450, (x, y) => [clamp(40 + x / 5 + 60 * Math.sin(y / 30)), clamp(20 + y / 3), clamp(120 + 80 * Math.cos(x / 60))]));
-fs.writeFileSync(path.join(out, 'poster.png'), png(720, 960, (x, y) => {
+fs.writeFileSync(path.join(out, 'poster.png'), png(1440, 1429, (x, y) => {
   const band = Math.floor(y / 120) % 2;
   return band ? [clamp(250 - y / 8), clamp(120 + x / 8), 60] : [30, clamp(60 + x / 6), clamp(140 + y / 10)];
 }));

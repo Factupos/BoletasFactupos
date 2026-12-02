@@ -16,6 +16,23 @@ function setImg(img, url, onFail) {
   else img.hidden = !img.complete || !img.naturalWidth;
 }
 
+/* Afiche: primero la URL del libro; en cuanto llega el archivo original, se muestra ese (más nítido). */
+let posterOrig = null;   // { url, displayUrl, width, height }
+
+function sizePoster(w, h) {
+  const img = $('posterImg');
+  if (!w || !h) return;
+  img.width = w; img.height = h;                      // reserva el espacio exacto: sin saltos de diseño
+  $('posterBtn').style.setProperty('--poster-ar', `${w} / ${h}`);
+}
+
+export function setPosterOriginal(url, f) {
+  posterOrig = { url, displayUrl: f.displayUrl, width: f.width, height: f.height };
+  const img = $('posterImg');
+  sizePoster(f.width, f.height);
+  if (img.dataset.src === url && !$('ticket').hidden) { img.src = f.displayUrl; img.hidden = false; $('poster').hidden = false; }
+}
+
 function renderDigits(el, number) {
   el.textContent = '';
   for (const ch of number) {
@@ -77,7 +94,11 @@ export function renderTicket(m) {
   const poster = $('poster');
   if (m.brand.poster) {
     poster.hidden = false;
-    setImg($('posterImg'), m.brand.poster, () => { poster.hidden = true; });
+    const img = $('posterImg');
+    img.dataset.src = m.brand.poster;
+    const orig = posterOrig && posterOrig.url === m.brand.poster ? posterOrig : null;
+    if (orig) sizePoster(orig.width, orig.height);
+    setImg(img, orig ? orig.displayUrl : m.brand.poster, () => { if (!(posterOrig && posterOrig.url === m.brand.poster)) poster.hidden = true; });
   } else poster.hidden = true;
 
   // Sello
