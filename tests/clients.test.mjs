@@ -132,6 +132,9 @@ test('enlaces y verificación por cliente', () => {
   // propiedad mal escrita o libro sin acceso → se informa con el nombre
   const bad = gas({ CLIENTE_Mal: `${A_ID}|x`, CLIENTE_sinacceso: '1_libro_que_no_existe_xxxxxxxx|x' });
   assert.throws(() => bad.ctx.bdgVerificarInstalacion(), (e) => /CLIENTE_Mal/.test(e.message) && /sinacceso/.test(e.message) && !/alfa:/.test(e.message));
+  // valor al revés (CLAVE|ID): el aviso explica el orden y NO repite la clave
+  const swapped = gas({ CLIENTE_alfa: `${A_KEY.replace(/-/g, '_')}_xxxx|${A_ID}` });
+  assert.throws(() => swapped.ctx.bdgVerificarInstalacion(), (e) => /ID_DEL_LIBRO\|CLAVE/.test(e.message) && !e.message.includes(A_KEY.replace(/-/g, '_')) && !e.message.includes(A_ID));
 });
 
 test('la respuesta de un cliente no expone su libro ni su clave', () => {

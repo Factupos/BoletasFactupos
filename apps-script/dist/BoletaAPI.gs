@@ -36,6 +36,10 @@ function bdgVerificarInstalacion() {
     var nombre = id || '(libro principal)';
     try {
       bdgUseClient_(id);
+      try { bdgSs_(); } catch (e) {
+        // el mensaje de Google repite el valor (si está al revés, sería la clave): nunca se muestra
+        throw new Error('no se pudo abrir el libro. El valor debe ser ID_DEL_LIBRO|CLAVE (en ese orden; el ID está en la dirección del Sheet entre /d/ y /edit) y esta cuenta debe tener acceso');
+      }
       bdgVerificarLibro_(nombre);
     } catch (err) {
       fallos.push(nombre + ': ' + (err && err.message || err));
