@@ -7,7 +7,7 @@
  * Propiedades del script (Configuración del proyecto → Propiedades de la secuencia de comandos):
  *   SPREADSHEET_ID  ID del libro (queda solo en el servidor)
  *   SECRET_KEY      la misma clave del proyecto actual del libro
- *   BDG_PAGES_URL   https://USUARIO.github.io/boletas-dg/
+ *   BDG_PAGES_URL   https://factupos.github.io/boletas-dg/
  *
  * Implementar → Nueva implementación → Aplicación web · Ejecutar como: Yo · Acceso: Cualquier usuario.
  */
