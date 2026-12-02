@@ -4,7 +4,7 @@ Página pública de la boleta (GitHub Pages) que genera una **imagen compartible
 y lee los datos del mismo libro de Google Sheets a través de una **API JSON en Apps Script**.
 
 ```
-Navegador ──GET ?api=1&t=TOKEN──▶ Apps Script BoletaAPI ──▶ Google Sheets (solo lectura)
+Navegador ──GET ?api=1&t=TOKEN──▶ Apps Script BoletaAPI ──▶ Google Sheets (solo lee)
    │                                  ▲ clave HMAC + ID del libro: SOLO aquí
    └─ GitHub Pages (site/): HTML/CSS/JS estático, sin secretos
 ```
@@ -49,7 +49,8 @@ El código fuente está en `apps-script/src/` (Token, Api, Enlaces, Main). `npm 
 ### 1. Proyecto independiente **BoletaAPI** (la API)
 1. **Configuración del proyecto** → marcar *Mostrar el archivo de manifiesto "appsscript.json"*.
 2. Reemplazar `appsscript.json` por `apps-script/dist/appsscript.json`
-   (zona Bogotá, V8, permisos mínimos: **solo lectura** del libro + descarga de imágenes).
+   (zona Bogotá, V8, permisos: hojas de cálculo + descarga de imágenes; `openById` exige el permiso completo,
+   pero el código nunca escribe: una prueba lo garantiza).
 3. Reemplazar `Código.gs` por `apps-script/dist/BoletaAPI.gs`.
 4. **Propiedades de la secuencia de comandos**:
    - `SPREADSHEET_ID` = ID del libro (queda solo en el servidor).

@@ -1,43 +1,38 @@
 # Handoff BoletasDG — 2026-12-02
 
 ## Objetivo
-Página pública de boleta en GitHub Pages (imagen compartible por WhatsApp) que lee el mismo libro vía API JSON de Apps Script. Fase actual: base funcional; luego rediseño visual.
+Boleta pública en GitHub Pages (imagen compartible) + API JSON en proyecto Apps Script independiente BoletaAPI (cuenta perezrifas8). Fase: base funcional; después rediseño visual.
 
 ## Hecho (verificado)
-- API autocontenida `apps-script/BoletaApi.gs` (entrada `bdgHandleApi`, fórmulas `BOLETA_ENLACE`/`BOLETA_TOKEN`, token `?t=` 22 car. HMAC-SIV, legado `?k=&fe=`/`?k=&cd=`, AQ2, proxy de imágenes, caché) — commit 75e79bc.
-- Front estático `site/` (boot.js prefetch, model/view/share/ticket-image/themes, sw.js, CSP) — commit 75e79bc.
-- Probado en Chrome con `npm run dev` (datos ficticios): pagada, con saldo, vencida, token alterado, sin parámetros, textos largos; imagen 1080×~1990 JPEG ~200–250 KB con QR; proxy de imágenes sin CORS funciona.
-- `.claude/settings.json` (plantilla FACTUPOS) + `.gitattributes` — commit cc25d5f.
+- Repo público `github.com/Factupos/Boletatoyoclasicos`, Pages vía Actions → `https://factupos.github.io/Boletatoyoclasicos/` responde 200 (run 46784681119: build+deploy success, SW `bdg-d1e836c9`).
+- Página publicada muestra "La página aún no está conectada al servidor (API_URL)" (esperado), sin errores de consola.
+- API modular `apps-script/src` (Main/Token/Api/Enlaces + appsscript.json solo lectura); `dist/BoletaAPI.gs` y `dist/EnlacesLibro.gs` para pegar — commits 9814fbf, 57d76d9.
+- gh conectado como Factupos con scopes repo+workflow; credential helper de gh configurado.
 
 ## Decisiones
-- Secreto e ID del libro solo en Apps Script → requisito del usuario (no visibles en navegador/consola).
-- Canvas 2D propio en vez de html2canvas → imagen determinista y nítida en todos los móviles.
-- Imagen pre-generada antes del toque → Safari exige navigator.share dentro del gesto.
-- `?n=&fe=` rechazado → era falsificable en el sistema anterior.
-- API_URL fijo en config.js (no por URL) → evita páginas falsas.
-- SW solo en https → en localhost servía archivos viejos.
+- BoletaAPI independiente (no tocar doGet de la app actual) → riesgo cero en producción.
+- EnlacesLibro.gs en el script del libro → custom functions requieren script vinculado; usa la constante SECRET_KEY existente.
+- Test de privacidad lee valores reales de `_referencia/` (no versionado) → no publicar fragmentos del ID/clave.
+- `npm test` con rutas explícitas → `node --test tests/` falla en Node 22 de CI.
 
 ## Pruebas
-- `npm test` → 22/22 pasaron (2026-12-02).
-- `npm run check` → OK.
-- Contra Apps Script real: NO ejecutadas (falta despliegue del usuario).
+- `npm test` → 26/26 pasaron (local Node 26 y CI Node 24).
+- `npm run check` → OK (dist al día).
+- Contra Apps Script real: NO ejecutadas (pendiente publicación del usuario).
 
 ## Pendiente / siguiente paso
-1. Usuario: pegar BoletaApi.gs, línea en doGet, Script Properties SECRET_KEY y BDG_PAGES_URL, nueva versión de la implementación (README §Puesta en marcha).
-2. Usuario: confirmar usuario/nombre del repo GitHub y `gh auth login`; poner API_URL en `site/assets/config.js`.
-3. Confirmar que Notificaciones!B9 está libre (mensaje al compartir).
-4. Verificar CORS real de Apps Script y de imágenes de Drive.
-5. Fase visual: rediseño CSS + `ticket-image.js`; bajar imagen a ~1080×1600 (límite SD de WhatsApp).
+1. Usuario: en BoletaAPI pegar dist/appsscript.json + dist/BoletaAPI.gs; propiedades SPREADSHEET_ID, SECRET_KEY, BDG_PAGES_URL=https://factupos.github.io/Boletatoyoclasicos/; ejecutar bdgVerificarInstalacion; implementar Web App (Yo / Cualquier usuario).
+2. Recibir URL /exec → poner en `site/assets/config.js` API_URL → commit → usuario `! git push`.
+3. Probar enlace real (CORS de Apps Script y de imágenes Drive en canvas/proxy).
+4. Usuario: EnlacesLibro.gs en el script del libro + propiedad BDG_PAGES_URL; `=BOLETA_ENLACE(A2; L2)`.
+5. Confirmar Notificaciones!B9 libre. Fase visual: imagen ~1080×1600.
 
 ## Riesgos / no tocar
-- git push, clasp push/deploy y crear repo: NO autorizados (pedir aprobación explícita).
-- `_referencia/` contiene la app anterior con la clave en claro: no versionar (en .gitignore), no copiar.
-- Recomendar migrar la clave HMAC del código a Script Properties.
+- `git push` bloqueado para Claude por settings del proyecto: lo ejecuta el usuario con `!` (no modificar el deny).
+- clasp push/deploy NO autorizados. `_referencia/` tiene la clave en claro: no versionar.
+- La cuenta perezrifas8 debe tener acceso al libro.
 
 ```
-rama: main | HEAD: cc25d5f Configuración FACTUPOS del proyecto y finales de línea LF
-cambios sin commit (0):
-últimos commits:
-cc25d5f 2026-12-01 Configuración FACTUPOS del proyecto y finales de línea LF
-75e79bc 2026-12-01 BoletasDG: página pública en GitHub Pages + API JSON en Apps Script
+rama: main | HEAD: d1e836c CI: pruebas con rutas explícitas (Node 22/24) y acciones v5
+últimos commits: d1e836c CI · 57d76d9 renombrado Boletatoyoclasicos · f281492 URL pública · 9814fbf BoletaAPI independiente
 ```

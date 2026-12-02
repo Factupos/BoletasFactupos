@@ -48,3 +48,9 @@ test('ningún archivo publicado contiene el ID del libro ni la clave reales', (t
   const files = [...Object.values(build()), ...fs.readdirSync(site, { recursive: true }).filter((f) => /\.(js|html|css|json)$/.test(f)).map((f) => fs.readFileSync(path.join(site, f), 'utf8'))];
   for (const code of files) for (const sec of secrets) assert.ok(!code.includes(sec), 'dato de producción en un archivo publicado');
 });
+
+test('BoletaAPI nunca escribe en el libro (el permiso spreadsheets lo permitiría)', () => {
+  const code = build()['BoletaAPI.gs'];
+  const writes = code.match(/\.(setValues?|setFormulas?|setNote|setBackground\w*|clear\w*|insert\w*|delete\w*|appendRow|copyTo|moveTo|sort|setName|protect|setSharing\w*|addEditor\w*)\s*\(/g) || [];
+  assert.deepEqual(writes, [], 'escrituras encontradas: ' + writes.join(' '));
+});
