@@ -4,7 +4,7 @@
  */
 window.BDG_CONFIG = Object.freeze({
   // URL de la implementación web de Apps Script (termina en /exec).
-  API_URL: 'https://script.google.com/macros/s/REEMPLAZAR_ID_DE_IMPLEMENTACION/exec',
+  API_URL: 'https://script.google.com/macros/s/AKfycbzER2VDEtxYt8xBzDrOwd7cToOraFFX3_nBiCKZHjJ0ceVE0AnEGyEuoaDMoUJbN65_/exec',
 
   // Mensaje que acompaña la imagen al compartir (si Notificaciones!B9 está vacío).
   // Variables: {numero} {nombre} {empresa} {abonos} {saldo} {estado} {vence} {enlace}
