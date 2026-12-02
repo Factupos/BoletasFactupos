@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Boleta pública en GitHub Pages + API JSON en Apps Script",
   "scripts": {
-    "test": "node --test tests/",
+    "test": "node --test tests/api.test.mjs tests/bundles.test.mjs tests/model.test.mjs",
     "dev": "node dev/make-images.mjs && node dev/server.mjs",
     "check": "node --check site/assets/boot.js && node --check site/assets/config.js && node --check site/sw.js && node dev/build-gas.mjs --check",
     "build:gas": "node dev/build-gas.mjs"
