@@ -401,7 +401,7 @@ html[data-theme="tropical"] { --display: Anton, Impact, "Arial Narrow", var(--fo
 [data-theme="tropical"] .seal { border-radius: 10px; }
 [data-theme="tropical"] .btn { border-radius: 10px; border-color: rgba(255,106,0,.45); }
 [data-theme="tropical"] .btn-primary { color: #1f0500; font-family: var(--display); font-weight: 400; font-size: 18px; letter-spacing: .08em; text-transform: uppercase;
-  background: linear-gradient(90deg, #ff1e00, #ff6a00 40%, #ffc400 80%, #ff6a00); background-size: 200% 100%; animation: fg-flow 4s linear infinite;
+  background: linear-gradient(90deg, #ff1e00, #ff6a00 25%, #ffc400 50%, #ff6a00 75%, #ff1e00); background-size: 200% 100%; animation: fg-flow 4s linear infinite;
   box-shadow: 0 0 26px rgba(255,90,0,.6), 0 10px 30px rgba(255,40,0,.35); }
 [data-theme="tropical"] .poster-btn { border-radius: 12px; background: linear-gradient(160deg, #ffc400, #ff1e00 40%, #3a0800 70%, #ff6a00); box-shadow: 0 0 40px rgba(255,80,0,.4), 0 30px 70px rgba(0,0,0,.7); }
 [data-theme="tropical"] .poster-btn img, [data-theme="tropical"] .poster-btn::after { border-radius: 11px; }

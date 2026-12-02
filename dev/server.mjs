@@ -58,9 +58,11 @@ function devIndex() {
 <h1>BoletasDG · enlaces de prueba</h1><p>API local ejecutando <code>apps-script/src</code> con datos ficticios.</p>
 <ul>${links.map(([l, q]) => `<li><a href="/${q}">${l}</a> <code>${q}</code></li>`).join('')}</ul>
 <p>Tema (Notificaciones!B7): ${themes.map((x, i) => `<a href="/dev/theme?n=${i + 1}">${x}</a>`).join(' · ')}</p>
+<p>Imágenes de prueba (E2/B2): <a href="/dev/images?on=0">quitar</a> · <a href="/dev/images?on=1">poner</a></p>
 <p>Control AQ2: <a href="/dev/gate?d=2020-01-01">pausar</a> · <a href="/dev/gate?d=">activar</a></p>`;
 }
 
+let devImages = null;
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, BASE);
   const send = (code, body, type, extra = {}) => { res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', ...extra }); res.end(body); };
@@ -73,6 +75,12 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/dev') return send(200, devIndex(), 'text/html; charset=utf-8');
     if (url.pathname === '/dev/theme') { sheets.Notificaciones[6][1] = Number(url.searchParams.get('n')); gas.ctx.bdgLimpiarCache(); return send(302, '', 'text/plain', { Location: '/dev' }); }
+    if (url.pathname === '/dev/images') {   // ?on=0 quita encabezado E2 y afiche B2 de prueba (capturas limpias del catálogo de temas)
+      const n = sheets.Notificaciones[1], on = url.searchParams.get('on') !== '0';
+      if (!devImages) devImages = [n[1], n[4]];
+      [n[1], n[4]] = on ? devImages : ['', ''];
+      gas.ctx.bdgLimpiarCache(); return send(302, '', 'text/plain', { Location: '/dev' });
+    }
     if (url.pathname === '/dev/gate') { sheets.Notificaciones[1][42] = url.searchParams.get('d') || ''; gas.ctx.bdgLimpiarCache(); return send(302, '', 'text/plain', { Location: '/dev' }); }
     if (url.pathname === '/assets/config.js') return send(200, devConfig(), TYPES['.js']);
     const fx = /^\/(fixtures|fixtures-nocors)\/([\w.-]+)$/.exec(url.pathname);
