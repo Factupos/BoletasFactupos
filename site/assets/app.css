@@ -1,10 +1,11 @@
-/* BoletasDG · base funcional (mobile-first). El diseño final se aplicará en la fase visual. */
+/* BoletasDG · base (mobile-first) + 6 temas (Notificaciones!B7) al final del archivo. */
 :root {
   --bg1: #070a16; --bg2: #0d1030; --card: #0f1430;
   --a1: #39ff14; --a2: #00e5ff; --a3: #ff4ecd;
   --ink: #f5f7ff; --muted: #9aa3c7; --line: rgba(148,163,184,.22);
   --ok: #34e08a; --warn: #ffb547;
   --r: 22px; --pad: 18px;
+  --display: var(--font); --hole: var(--bg1);
   --font: Inter, "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -25,6 +26,8 @@ body {
     radial-gradient(50% 35% at 0% 100%, color-mix(in srgb, var(--a1) 12%, transparent), transparent 70%),
     linear-gradient(160deg, var(--bg1), var(--bg2));
 }
+.fx { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.fx i { position: absolute; left: var(--x); top: var(--y); display: block; }
 button { font: inherit; color: inherit; }
 img { max-width: 100%; }
 [hidden] { display: none !important; }
@@ -59,11 +62,11 @@ img { max-width: 100%; }
 .tk-logo.has-img #logoFb { display: none; }
 .tk-brand { min-width: 0; }
 .tk-kicker { display: block; font-size: 11px; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; color: var(--a1); }
-.tk-company { margin: 3px 0 0; font-size: 21px; line-height: 1.15; font-weight: 800; text-transform: uppercase; overflow-wrap: anywhere; }
+.tk-company { font-family: var(--display); margin: 3px 0 0; font-size: 21px; line-height: 1.15; font-weight: 800; text-transform: uppercase; overflow-wrap: anywhere; }
 
 .tk-num { display: grid; justify-items: center; gap: 6px; margin-top: 22px; text-align: center; }
 .tk-label { font-size: 11px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); }
-.tk-digits { display: flex; justify-content: center; gap: .06em; font-size: clamp(76px, 27vw, 112px); line-height: .95; font-weight: 900;
+.tk-digits { font-family: var(--display); display: flex; justify-content: center; gap: .06em; font-size: clamp(76px, 27vw, 112px); line-height: .95; font-weight: 900;
   font-variant-numeric: tabular-nums; letter-spacing: -.01em; min-height: .95em; }
 .tk-digits[data-len="5"], .tk-digits[data-len="6"] { font-size: clamp(60px, 20vw, 88px); }
 .dg { background: linear-gradient(90deg, var(--a1), var(--a2), var(--a3)); background-size: 400% 100%;
@@ -98,7 +101,7 @@ img { max-width: 100%; }
 .pg-txt span { color: var(--muted); }
 
 .perf { position: relative; height: 0; border-top: 2px dashed var(--line); margin: 0 22px; }
-.perf::before, .perf::after { content: ""; position: absolute; top: -13px; width: 24px; height: 24px; border-radius: 50%; background: var(--bg1); }
+.perf::before, .perf::after { content: ""; position: absolute; top: -13px; width: 24px; height: 24px; border-radius: 50%; background: var(--hole); }
 .perf::before { left: -35px; } .perf::after { right: -35px; }
 
 .tk-stub { padding: 14px var(--pad) 16px; }
@@ -133,13 +136,39 @@ img { max-width: 100%; }
 .poster-btn:focus-visible { outline: 2px solid var(--a2); outline-offset: 4px; }
 @media (hover: hover) { .poster-btn:hover { box-shadow: 0 34px 70px -26px rgba(0,0,0,.8), 0 0 56px -14px color-mix(in srgb, var(--a2) 60%, transparent); } }
 
+/* ---------- Botón "Elige más números" (Notificaciones!AY2) ---------- */
+.shop { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: 14px; min-height: 78px; padding: 14px 14px 14px 16px;
+  border-radius: calc(var(--r) * .7 + 6px); text-decoration: none; color: #0b0b12; -webkit-tap-highlight-color: transparent;
+  background: linear-gradient(100deg, var(--a1), var(--a2) 50%, var(--a3), var(--a1)); background-size: 300% 100%;
+  box-shadow: 0 16px 40px -12px color-mix(in srgb, var(--a2) 80%, transparent), 0 0 0 1px rgba(255,255,255,.3) inset;
+  animation: shop-flow 7s linear infinite, shop-pulse 2.6s ease-in-out infinite; }
+.shop::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: translateX(-130%);
+  background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,.65) 48%, rgba(255,255,255,.2) 54%, transparent 66%);
+  animation: shop-shine 3.4s ease-in-out infinite; }
+.shop-ico { flex: 0 0 auto; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; background: rgba(0,0,0,.16); box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); }
+.shop-ico svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; animation: shop-wiggle 2.6s ease-in-out infinite; }
+.shop-ico svg path:last-child { fill: currentColor; stroke: none; }
+.shop-txt { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.shop-txt b { font-family: var(--display); font-size: 18px; line-height: 1.1; font-weight: 900; text-transform: uppercase; letter-spacing: .02em; }
+.shop-txt small { font-size: 12.5px; font-weight: 700; opacity: .82; }
+.shop-go { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: #0b0b12; color: #fff; box-shadow: 0 6px 16px rgba(0,0,0,.35); }
+.shop-go svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; animation: shop-nudge 1.3s ease-in-out infinite; }
+.shop:active { transform: scale(.98); }
+.shop:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+@keyframes shop-flow { to { background-position: -300% 0; } }
+@keyframes shop-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.025); } }
+@keyframes shop-shine { 0%, 45% { transform: translateX(-130%); } 100% { transform: translateX(130%); } }
+@keyframes shop-wiggle { 0%, 70%, 100% { transform: none; } 78% { transform: rotate(-12deg) scale(1.1); } 86% { transform: rotate(9deg); } 93% { transform: rotate(-4deg); } }
+@keyframes shop-nudge { 50% { transform: translateX(4px); } }
+html:not([data-state="ok"]) .shop { margin-top: -4px; }
+
 /* ---------- Avisos ---------- */
 .notice { margin-top: 12vh; padding: 28px 22px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); text-align: center; box-shadow: 0 30px 70px rgba(0,0,0,.5); }
 .notice-logo { width: 72px; height: 72px; margin: 0 auto 12px; border-radius: 20px; display: grid; place-items: center; overflow: hidden; background: rgba(255,255,255,.06); font-size: 32px; }
 .notice-logo img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
 .notice-logo img:not([hidden]) + span { display: none; }
 .notice-company { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: .18em; text-transform: uppercase; color: var(--a1); }
-.notice-title { margin: 6px 0 8px; font-size: 22px; }
+.notice-title { font-family: var(--display); margin: 6px 0 8px; font-size: 22px; }
 .notice-msg { margin: 0; color: var(--muted); line-height: 1.5; }
 .notice-dates { display: flex; justify-content: center; gap: 10px; margin: 18px 0 0; }
 .notice-dates div { padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); }
@@ -218,7 +247,9 @@ dialog::backdrop { background: rgba(2,4,12,.7); backdrop-filter: blur(4px); }
 @media (min-width: 900px) {
   .stage { width: min(980px, 100%); grid-template-columns: 440px minmax(0, 1fr); align-items: start; gap: 28px; padding-top: 48px; padding-bottom: 120px; }
   .notice { grid-column: 1 / -1; width: 460px; justify-self: center; }
-  .poster { position: sticky; top: 24px; }
+  .poster { position: sticky; top: 24px; grid-column: 2; grid-row: 1 / span 3; }
+  .shop { grid-column: 1; }
+  html:not([data-state="ok"]) .shop { grid-column: 1 / -1; width: 460px; justify-self: center; }
   .sheet { margin: auto; border-radius: 24px; }
   .actions { width: 440px; left: max(14px, calc((100vw - 980px) / 2 + 14px)); right: auto; background: none; justify-content: stretch; }
   .actions .btn-primary { max-width: none; }

@@ -217,6 +217,21 @@ test('tema, términos y mensaje desde Notificaciones', () => {
   assert.equal(r.brand.theme, 'aurora');
   assert.equal(r.brand.terms, '');
   assert.equal(r.brand.shareText, 'Hola {nombre}');
+  assert.equal(r.brand.shop, 'https://factupos.github.io/Toyoclasicos/', 'AY2 llega a la página');
+});
+
+test('AY2 (elegir más números): solo https; sin esquema se completa; vacío o inseguro → sin botón', () => {
+  const { bdgWebUrl_ } = gas().ctx;
+  assert.equal(bdgWebUrl_('https://factupos.github.io/Toyoclasicos/'), 'https://factupos.github.io/Toyoclasicos/');
+  assert.equal(bdgWebUrl_('  factupos.github.io/Toyoclasicos/ '), 'https://factupos.github.io/Toyoclasicos/');
+  assert.equal(bdgWebUrl_('http://inseguro.com'), '');
+  assert.equal(bdgWebUrl_('javascript:alert(1)'), '');
+  assert.equal(bdgWebUrl_('https://a.com/x y'), '');
+  assert.equal(bdgWebUrl_(''), '');
+  const b = book(); b.Notificaciones[1][50] = '';
+  const g = createGas({ sheets: b, props: { SECRET_KEY: TEST_SECRET }, now: NOW });
+  g.ctx.BDG_CFG.DEV_LOCALHOST = true;
+  assert.equal(g.request({ t: T(g, '1', '') }).brand.shop, '');
 });
 
 test('enlaces de Drive se convierten en imagen directa', () => {

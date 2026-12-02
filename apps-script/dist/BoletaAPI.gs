@@ -421,7 +421,7 @@ function bdgConfig_() {
     if (hit) { try { bdgConfig_.v = JSON.parse(hit); return bdgConfig_.v; } catch (e) {} }
   }
   var ss = bdgSs_();
-  var cfg = { company: '', poster: '', logo: '', hero: '', terms: '', theme: BDG_CFG.THEMES[0], shareText: '', gate: '' };
+  var cfg = { company: '', poster: '', logo: '', hero: '', terms: '', theme: BDG_CFG.THEMES[0], shareText: '', gate: '', shop: '' };
 
   var conf = ss.getSheetByName(BDG_CFG.SHEET_CONF);
   if (conf) cfg.company = bdgStr_(conf.getRange('B2').getValue());
@@ -443,7 +443,12 @@ function bdgConfig_() {
       }
       cfg.terms = bdgImgUrl_(f2, true);
     }
-    var aq2 = notif.getRange('AQ2').getValue();
+    var ctl = notif.getRange('AQ2:AY2').getValues()[0];   // una lectura: AQ2 control · AY2 página para elegir más números
+    cfg.shop = bdgWebUrl_(ctl[8]);
+    if (!cfg.shop) {
+      try { var rl = notif.getRange('AY2').getRichTextValue(); if (rl && rl.getLinkUrl()) cfg.shop = bdgWebUrl_(rl.getLinkUrl()); } catch (e) {}
+    }
+    var aq2 = ctl[0];
     if (aq2 !== '' && aq2 !== null && aq2 !== undefined) {
       var d = bdgParseDate_(aq2, true);
       cfg.gate = d === null ? 'invalid' : d;
@@ -459,8 +464,16 @@ function bdgBrand_(cfg) {
   return {
     company: cfg.company || 'RIFAS',
     logo: cfg.logo, hero: cfg.hero, poster: cfg.poster, terms: cfg.terms,
-    theme: cfg.theme, shareText: cfg.shareText
+    theme: cfg.theme, shareText: cfg.shareText, shop: cfg.shop || ''
   };
+}
+
+/** Enlace web público (AY2): solo https, sin espacios; si falta el esquema se asume https://. */
+function bdgWebUrl_(v) {
+  var s = bdgStr_(v);
+  if (!s) return '';
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(s) && /^[\w-]+(\.[\w-]+)+(\/|$)/.test(s)) s = 'https://' + s;
+  return /^https:\/\/[^\s<>"']+$/i.test(s) && s.length <= 500 ? s : '';
 }
 
 function bdgGate_(cfg, today) {

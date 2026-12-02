@@ -2,19 +2,17 @@
  * Imagen compartida = afiche B2 a tamaño real (1:1, sin escalar) + talón compacto de papel debajo,
  * separado por una perforación: datos y abonos/saldo a la izquierda; número y QR en un talón
  * desprendible a la derecha (perforación vertical); con saldo 0, sello CANCELADO entintado.
+ * Cada tema (Notificaciones!B7) viste el talón con su materia, tipografía y número propios (themes.js → stub).
  * Determinista: la textura usa una semilla fija por número de boleta.
  */
 import { stubData } from './model.js';
 import { rr, contain, spaced, drawQr } from './ticket-image.js';
 import { decode } from './poster.js';
+import { palette } from './themes.js';
 
 const FONT = 'Inter, "Segoe UI", Roboto, system-ui, -apple-system, sans-serif';
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
-const C = {
-  paper: '#fdfcf9', paper2: '#f8f5ee', panel: 'rgba(236,228,208,.38)', ink: '#101216', text: '#1f2228',
-  label: '#6b6557', muted: '#8a8577', rule: '#e0d9c8', dash: '#9f957c', gold: '#9c7a2e', gold2: '#c9a75a',
-  ok: '#17663f', due: '#a3271f', stamp: '#b0221b', micro: '#c2b9a4'
-};
+let C = palette('neon').stub;   // paleta del tema activo (se fija en cada composición)
 
 /* ---------- utilidades ---------- */
 
@@ -178,9 +176,10 @@ function stamp(d, logo, R, rand) {
 }
 
 function amountBox(ctx, x, y, w, h, item, pill, s) {
+  if (C.hard) { rr(ctx, x + 7 * s, y + 7 * s, w, h, 18 * s); ctx.fillStyle = C.boxLine; ctx.fill(); }
   rr(ctx, x, y, w, h, 18 * s);
-  ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.fill();
-  ctx.lineWidth = 2 * s; ctx.strokeStyle = C.rule; ctx.stroke();
+  ctx.fillStyle = C.box; ctx.fill();
+  ctx.lineWidth = (C.hard ? 4 : 2) * s; ctx.strokeStyle = C.boxLine; ctx.stroke();
   const tone = item.tone === 'ok' ? C.ok : item.tone === 'due' ? C.due : C.muted;
   rr(ctx, x, y + 20 * s, 6 * s, h - 40 * s, 3 * s); ctx.fillStyle = tone; ctx.fill();
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
@@ -193,8 +192,9 @@ function amountBox(ctx, x, y, w, h, item, pill, s) {
     ctx.font = `800 ${Math.round(14 * s)}px ${FONT}`;
     const pw = ctx.measureText(pill).width + pill.length * 1.6 * s + 28 * s, ph = 30 * s;
     const px = x + w - pw - 18 * s, py = y + 16 * s;
-    rr(ctx, px, py, pw, ph, ph / 2); ctx.fillStyle = 'rgba(168,134,58,.14)'; ctx.fill();
-    ctx.fillStyle = C.gold; ctx.textBaseline = 'middle';
+    rr(ctx, px, py, pw, ph, ph / 2); ctx.fillStyle = C.pillBg; ctx.fill();
+    if (C.hard) { ctx.lineWidth = 2.5 * s; ctx.strokeStyle = C.boxLine; ctx.stroke(); }
+    ctx.fillStyle = C.pill; ctx.textBaseline = 'middle';
     spaced(ctx, pill, px + pw / 2, py + ph / 2 + 1 * s, 1.6 * s, 'center');
     ctx.textBaseline = 'top';
   }
@@ -207,15 +207,152 @@ function dashed(ctx, x1, y1, x2, y2, s) {
   ctx.restore();
 }
 
+/* ---------- decoración por tema (sobre el papel, bajo el contenido) ---------- */
+
+function corners(ctx, x1, y1, x2, y2, len, lw, colors) {
+  const k = [[x1, y1, 1, 1], [x2, y1, -1, 1], [x1, y2, 1, -1], [x2, y2, -1, -1]];
+  k.forEach(([x, y, dx, dy], i) => {
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.fillRect(dx > 0 ? x : x - len, dy > 0 ? y : y - lw, len, lw);
+    ctx.fillRect(dx > 0 ? x : x - lw, dy > 0 ? y : y - len, lw, len);
+  });
+}
+
+function glowBlob(ctx, x, y, r, color) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+
+function band(ctx, y, W, h, stops) {
+  const g = ctx.createLinearGradient(0, 0, W, 0);
+  stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c));
+  ctx.fillStyle = g; ctx.fillRect(0, y, W, h);
+}
+
+function deco(ctx, { W, H, P, s, rand }) {
+  const h = H - P;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, P, W, h); ctx.clip();
+  switch (C.deco) {
+    case 'neon': {                                   // rejilla tenue + línea de neón + esquinas HUD
+      ctx.fillStyle = 'rgba(0,240,255,.05)';
+      for (let x = 0; x < W; x += 48 * s) ctx.fillRect(x, P, 1.5 * s, h);
+      for (let y = P; y < H; y += 48 * s) ctx.fillRect(0, y, W, 1.5 * s);
+      glowBlob(ctx, W * 0.15, H, 420 * s, 'rgba(255,43,214,.16)');
+      glowBlob(ctx, W * 0.9, P, 380 * s, 'rgba(0,240,255,.12)');
+      ctx.shadowColor = '#ff2bd6'; ctx.shadowBlur = 18 * s;
+      band(ctx, P, W, 5 * s, ['#ff2bd6', '#00f0ff', '#ff2bd6']);
+      ctx.shadowBlur = 10 * s; ctx.shadowColor = '#00f0ff';
+      corners(ctx, 18 * s, P + 26 * s, W - 18 * s, H - 18 * s, 44 * s, 4 * s, ['#ff2bd6', '#00f0ff', '#00f0ff', '#ff2bd6']);
+      break;
+    }
+    case 'royal': {                                  // marco doble de oro + esquinas déco
+      glowBlob(ctx, W / 2, P, 700 * s, 'rgba(247,215,116,.10)');
+      band(ctx, P, W, 6 * s, ['#8a6420', '#f7d774', '#fff6d0', '#d4a437', '#8a6420']);
+      ctx.strokeStyle = 'rgba(212,164,55,.75)'; ctx.lineWidth = 2.5 * s;
+      ctx.strokeRect(16 * s, P + 24 * s, W - 32 * s, h - 40 * s);
+      ctx.strokeStyle = 'rgba(212,164,55,.35)'; ctx.lineWidth = 1.2 * s;
+      ctx.strokeRect(26 * s, P + 34 * s, W - 52 * s, h - 60 * s);
+      ctx.strokeStyle = '#d4a437'; ctx.lineWidth = 2.5 * s;
+      for (const [x, y, a] of [[16, P / s + 24, 0], [W / s - 16, P / s + 24, 0.5], [W / s - 16, H / s - 16, 1], [16, H / s - 16, 1.5]]) {
+        ctx.beginPath(); ctx.arc(x * s, y * s, 26 * s, a * Math.PI, (a + 0.5) * Math.PI); ctx.stroke();
+      }
+      break;
+    }
+    case 'candy': {                                  // medios tonos + franja de carnaval
+      ctx.fillStyle = 'rgba(255,46,136,.10)';
+      for (let y = P + 20 * s, r = 0; y < H; y += 22 * s, r++) {
+        for (let x = (r % 2) * 11 * s; x < W; x += 22 * s) { ctx.beginPath(); ctx.arc(x, y, 3.2 * s, 0, Math.PI * 2); ctx.fill(); }
+      }
+      const cols = ['#ff2e88', '#ffd000', '#00c2ff', '#00d26a', '#7c4dff', '#ff7a00'];
+      const sw = 48 * s;
+      for (let x = -sw, i = 0; x < W + sw; x += sw, i++) {
+        ctx.fillStyle = cols[i % cols.length];
+        ctx.beginPath(); ctx.moveTo(x, P); ctx.lineTo(x + sw, P); ctx.lineTo(x + sw - 14 * s, P + 9 * s); ctx.lineTo(x - 14 * s, P + 9 * s); ctx.fill();
+      }
+      ctx.fillStyle = '#141414'; ctx.fillRect(0, P + 9 * s, W, 4 * s);
+      break;
+    }
+    case 'aurora': {                                 // velos de aurora + estrellas
+      glowBlob(ctx, W * 0.18, P + 40 * s, 520 * s, 'rgba(94,255,196,.20)');
+      glowBlob(ctx, W * 0.55, P - 40 * s, 420 * s, 'rgba(122,168,255,.16)');
+      glowBlob(ctx, W * 0.92, H, 520 * s, 'rgba(193,139,255,.20)');
+      for (let i = 0; i < 90; i++) {
+        ctx.fillStyle = `rgba(255,255,255,${0.15 + rand() * 0.55})`;
+        ctx.beginPath(); ctx.arc(rand() * W, P + rand() * h, (0.6 + rand() * 1.6) * s, 0, Math.PI * 2); ctx.fill();
+      }
+      band(ctx, P, W, 4 * s, ['rgba(94,255,196,0)', '#5effc4', '#7aa8ff', '#c18bff', 'rgba(193,139,255,0)']);
+      break;
+    }
+    case 'fire': {                                   // resplandor de lava + veta incandescente + brasas
+      glowBlob(ctx, W / 2, H + 60 * s, 760 * s, 'rgba(255,90,0,.30)');
+      glowBlob(ctx, W * 0.08, H, 380 * s, 'rgba(255,30,0,.22)');
+      ctx.shadowColor = '#ff6a00'; ctx.shadowBlur = 20 * s;
+      band(ctx, P, W, 5 * s, ['#ff1e00', '#ffc400', '#fff8d6', '#ffc400', '#ff1e00']);
+      ctx.shadowBlur = 8 * s;
+      for (let i = 0; i < 46; i++) {
+        const y = P + h * (0.35 + rand() * 0.65);
+        ctx.fillStyle = rand() < 0.5 ? 'rgba(255,196,0,.75)' : 'rgba(255,106,0,.65)';
+        ctx.beginPath(); ctx.arc(rand() * W, y, (1 + rand() * 2.6) * s, 0, Math.PI * 2); ctx.fill();
+      }
+      break;
+    }
+    case 'chrome': {                                 // acero cepillado + reflejo + franja holográfica
+      for (let y = P; y < H; y += 2 * s) {
+        const v = rand() < 0.5 ? 255 : 0;
+        ctx.fillStyle = `rgba(${v},${v},${v},${0.03 + rand() * 0.07})`;
+        ctx.fillRect(0, y, W, 1 * s);
+      }
+      const g = ctx.createLinearGradient(W * 0.2, P, W * 0.6, H);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.45, 'rgba(255,255,255,.55)'); g.addColorStop(0.55, 'rgba(255,255,255,.1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, P, W, h);
+      band(ctx, P, W, 7 * s, ['#ff9ad5', '#9be7ff', '#b6ffb0', '#fff3a1', '#c7a6ff', '#ff9ad5']);
+      ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(0, P + 7 * s, W, 1.5 * s);
+      break;
+    }
+  }
+  ctx.restore();
+}
+
+/** Número protagonista con el acabado del tema: degradado, brillo, trazo, sombra dura o relieve. */
+function drawNumber(ctx, text, cx, y, size, sp, family, weight) {
+  ctx.save();
+  ctx.font = `${weight} ${size}px ${family}`;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  const chars = [...text], ws = chars.map((c) => ctx.measureText(c).width);
+  const x0 = cx - (ws.reduce((a, b) => a + b, 0) + sp * (chars.length - 1)) / 2;
+  const each = (fn) => { let x = x0; chars.forEach((c, i) => { fn(c, x, i); x += ws[i] + sp; }); };
+  const g = ctx.createLinearGradient(0, y, 0, y + size);
+  C.num.forEach((c, i) => g.addColorStop(C.num.length === 1 ? 0 : i / (C.num.length - 1), c));
+  const fill = (c, x, i) => { ctx.fillStyle = C.digits ? C.digits[i % C.digits.length] : g; ctx.fillText(c, x, y); };
+
+  if (C.shadow) { ctx.fillStyle = C.shadow; each((c, x) => ctx.fillText(c, x + size * 0.075, y + size * 0.075)); }
+  if (C.emboss) { ctx.fillStyle = 'rgba(255,255,255,.95)'; each((c, x) => ctx.fillText(c, x, y + size * 0.03)); }
+  if (C.stroke) {
+    ctx.lineJoin = 'round'; ctx.lineWidth = size * 0.07; ctx.strokeStyle = C.stroke;
+    each((c, x) => ctx.strokeText(c, x, y));
+  }
+  if (C.glow) {
+    for (const color of C.glow) { ctx.shadowColor = color; ctx.shadowBlur = size * 0.32; each(fill); }
+    ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+  }
+  each(fill);
+  ctx.restore();
+}
+
 /* ---------- composición ---------- */
 
 /**
  * @param poster  afiche descargado (loadPoster): blob original + medidas
  * @param m       modelo (toModel)
- * @param opts.logo imagen apta para canvas (o null)
+ * @param opts.logo imagen apta para canvas (o null)   @param opts.theme id del tema (B7)
  */
-export async function buildPosterTicket(poster, m, { logo = null, quality = 0.95 } = {}) {
+export async function buildPosterTicket(poster, m, { logo = null, quality = 0.95, theme = m.brand.theme } = {}) {
   const d = stubData(m);
+  const th = palette(theme);
+  C = th.stub;
+  const DISPLAY = `"${th.font.family}", ${FONT}`;
   const { im, url } = await decode(poster.blob);
   const W = poster.width, P = poster.height, s = W / 1440;
   const rand = rng(Number(d.number) * 7919 + 17 || 1);
@@ -263,10 +400,11 @@ export async function buildPosterTicket(poster, m, { logo = null, quality = 0.95
 
   // ---- papel ----
   const pg = ctx.createLinearGradient(0, P, 0, H);
-  pg.addColorStop(0, C.paper); pg.addColorStop(1, C.paper2);
+  pg.addColorStop(0, C.paper[0]); pg.addColorStop(1, C.paper[1]);
   ctx.fillStyle = pg; ctx.fillRect(0, P, W, H - P);
   ctx.fillStyle = C.panel; ctx.fillRect(xv, perfY, RP, H - perfY);   // talón desprendible, un tono más cálido
   paperTexture(ctx, 0, P, W, H - P, rand);
+  deco(ctx, { W, H, P, s, rand });
   const sh = ctx.createLinearGradient(0, P, 0, P + 14 * s);
   sh.addColorStop(0, 'rgba(0,0,0,.12)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = sh; ctx.fillRect(0, P, W, 14 * s);
@@ -286,13 +424,13 @@ export async function buildPosterTicket(poster, m, { logo = null, quality = 0.95
   ctx.clip();
   if (logo) contain(ctx, logo, LX + 9 * s, top + 9 * s, LOGO - 18 * s, LOGO - 18 * s);
   ctx.restore();
-  if (!logo) monogram(ctx, d.company.charAt(0).toUpperCase(), LX + LOGO / 2, top + LOGO / 2, LOGO * 0.32, C.gold);
+  if (!logo) monogram(ctx, d.company.charAt(0).toUpperCase(), LX + LOGO / 2, top + LOGO / 2, LOGO * 0.32, C.accent);
   const tx = LX + LOGO + 24 * s, tw = LW - LOGO - 24 * s;
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  ctx.fillStyle = C.gold; ctx.font = `700 ${Math.round(15 * s)}px ${FONT}`;
+  ctx.fillStyle = C.accent; ctx.font = `700 ${Math.round(15 * s)}px ${FONT}`;
   spaced(ctx, 'COMPROBANTE OFICIAL DE PARTICIPACIÓN', tx, top + 8 * s, 4 * s);
   ctx.fillStyle = C.ink;
-  fit(ctx, d.company, 800, Math.round(36 * s), Math.round(24 * s), tw);
+  fit(ctx, d.company, th.font.title, Math.round(36 * s), Math.round(22 * s), tw, DISPLAY);
   ctx.fillText(ellipsis(ctx, d.company, tw), tx, top + 34 * s);
 
   ctx.fillStyle = C.rule;
@@ -322,18 +460,17 @@ export async function buildPosterTicket(poster, m, { logo = null, quality = 0.95
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   ctx.fillStyle = C.label; ctx.font = `700 ${Math.round(15 * s)}px ${FONT}`;
   spaced(ctx, 'BOLETA N.º', cx, top + 2 * s, 5 * s, 'center');
-  ctx.fillStyle = C.ink;
-  const ns = fit(ctx, d.number, 900, Math.round(84 * s), Math.round(48 * s), RP - 80 * s);
-  ctx.font = `900 ${ns}px ${FONT}`;
-  spaced(ctx, d.number, cx, top + 26 * s, 6 * s, 'center');
-  ctx.fillStyle = C.gold; ctx.fillRect(cx - 28 * s, top + 122 * s, 56 * s, 3 * s);
+  const nw = th.font.canvasNum || th.font.num;
+  const ns = fit(ctx, d.number, nw, Math.round(84 * s), Math.round(44 * s), RP - 96 * s, DISPLAY);
+  drawNumber(ctx, d.number, cx, top + 30 * s + (84 * s - ns) / 2, ns, 6 * s, DISPLAY, nw);
+  ctx.fillStyle = C.accent; ctx.fillRect(cx - 28 * s, top + 122 * s, 56 * s, 3 * s);
   const QR = 172 * s, qy = top + 146 * s;
   if (qr) {
     rr(ctx, cx - QR / 2 - 10 * s, qy - 10 * s, QR + 20 * s, QR + 20 * s, 14 * s);
     ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = C.rule; ctx.stroke();
     drawQr(ctx, qr, cx - QR / 2, qy, QR);
   }
-  ctx.fillStyle = C.gold; ctx.font = `700 ${Math.round(13 * s)}px ${FONT}`;
+  ctx.fillStyle = C.accent; ctx.font = `700 ${Math.round(13 * s)}px ${FONT}`;
   spaced(ctx, 'ESCANEA PARA VERIFICAR', cx, qy + QR + 24 * s, 3 * s, 'center');
   if (d.fingerprint) {
     ctx.fillStyle = C.muted; ctx.font = `500 ${Math.round(15 * s)}px ${MONO}`; ctx.textAlign = 'center';
@@ -346,8 +483,8 @@ export async function buildPosterTicket(poster, m, { logo = null, quality = 0.95
     ctx.save();
     ctx.translate(LX + bw + gap + bw * 0.74, boxY + boxH * 0.6);
     ctx.rotate(-0.2);
-    ctx.globalAlpha = 0.88;
-    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = C.dark ? 0.92 : 0.88;
+    ctx.globalCompositeOperation = C.dark ? 'source-over' : 'multiply';
     ctx.drawImage(st, -st.width / 2, -st.height / 2);
     ctx.restore();
   }

@@ -112,8 +112,16 @@ export function renderTicket(m) {
   setText('sNonce', m.security.nonce || '----');
   setText('sUntil', m.until || 'Sin vencimiento');
   $('termsBtn').hidden = !m.brand.terms;
+  renderShop(m.brand.shop);
   $('actions').hidden = false;
   if (!reduceMotion) tk.classList.add('is-in');
+}
+
+/** Botón "Elige más números" → enlace de Notificaciones!AY2 (vacío = sin botón). */
+function renderShop(url) {
+  const a = $('shop');
+  a.hidden = !url;
+  if (url) a.href = url; else a.removeAttribute('href');
 }
 
 const moneyShort = (n) => '$ ' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -123,6 +131,7 @@ export function renderNotice(m, onRetry) {
   $('ticket').hidden = true;
   $('poster').hidden = true;
   $('actions').hidden = true;
+  renderShop(m.status === 'expired' || m.status === 'paused' ? m.brand.shop : '');   // vencida: invitar a una nueva
   const n = $('notice');
   n.hidden = false;
   n.setAttribute('role', m.status === 'revoked' || m.status === 'invalid' ? 'alert' : 'status');

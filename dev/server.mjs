@@ -52,7 +52,7 @@ function devIndex() {
     ['AppSheet con Token H distinto (anulada)', `?k=${gas.ctx.bdgHmacHex_(TEST_SECRET, '0027')}&CD=778`],
     ['Heredado ?n=&cd= (desactivado)', '?n=1&cd=123']
   ];
-  const themes = ['neon', 'royal', 'candy', 'aurora', 'tropical', 'chrome'];
+  const themes = ['Neón 2099', 'Imperio Dorado', 'Carnaval Pop', 'Aurora Boreal', 'Fuego Volcánico', 'Titanio Cromado'];
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BoletasDG · dev</title>
 <style>body{font:15px system-ui;background:#0b0f1e;color:#e8ecff;max-width:720px;margin:auto;padding:24px}a{color:#7af0ff}li{margin:8px 0}code{color:#9aa3c7}</style>
 <h1>BoletasDG · enlaces de prueba</h1><p>API local ejecutando <code>apps-script/src</code> con datos ficticios.</p>

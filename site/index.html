@@ -19,11 +19,13 @@
 <link rel="modulepreload" href="assets/js/model.js">
 <link rel="modulepreload" href="assets/js/view.js">
 <link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/themes.css">
 <link rel="icon" href="assets/img/icon.svg" type="image/svg+xml">
 <script type="module" src="assets/js/main.js"></script>
 </head>
 <body>
 <div class="bg" aria-hidden="true"></div>
+<div class="fx" id="fx" aria-hidden="true"></div>
 
 <main class="stage" id="stage">
   <!-- Boleta (DOM) -->
@@ -82,6 +84,13 @@
     <dl class="notice-dates" id="nDates" hidden></dl>
     <button class="btn btn-ghost" id="nRetry" type="button" hidden>Reintentar</button>
   </section>
+
+  <!-- Llamado a comprar más números (Notificaciones!AY2) -->
+  <a class="shop" id="shop" href="#" target="_blank" rel="noopener noreferrer" hidden>
+    <span class="shop-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 8.5V6a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v2.5a2.5 2.5 0 0 0 0 5V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-2.5a2.5 2.5 0 0 0 0-5z"/><path d="M14.5 5v14" stroke-dasharray="2 2.2"/><path d="M8.6 9.4l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2L5.7 11.5l2-.3z"/></svg></span>
+    <span class="shop-txt"><b>¡Elige más números!</b><small>Más boletas, más oportunidades de ganar</small></span>
+    <span class="shop-go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+  </a>
 
   <!-- Afiche de premios -->
   <figure class="poster" id="poster" hidden>

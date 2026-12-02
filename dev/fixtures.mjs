@@ -1,13 +1,14 @@
 /**
  * Libro de PRUEBA (datos ficticios) con la misma estructura que el real:
  *  Numero_De_Rifas: A número · D nombre · E teléfono · F dirección · H código · L abonos · M saldo
- *  Notificaciones:  B2 afiche · D2 logo · E2 encabezado · F2 términos · B7 tema · B8 términos sí/no · B9 mensaje · AQ2 control
+ *  Notificaciones:  B2 afiche · D2 logo · E2 encabezado · F2 términos · B7 tema · B8 términos sí/no · B9 mensaje · AQ2 control · AY2 página para elegir más números
  *  Configuracion:   B2 nombre del negocio
  */
 export const TEST_SECRET = 'clave-de-prueba-solo-local';
 
 export function book(base = 'http://localhost:5173') {
-  const notif = Array.from({ length: 10 }, () => Array(43).fill(''));
+  const notif = Array.from({ length: 10 }, () => Array(51).fill(''));
+  notif[1][50] = 'https://factupos.github.io/Toyoclasicos/';   // AY2
   notif[0][1] = 'Fondo';
   notif[1][1] = `${base}/fixtures/poster.png`;
   notif[1][3] = `${base}/fixtures/logo.png`;

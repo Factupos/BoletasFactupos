@@ -5,7 +5,7 @@
 import { loadTicket, cached, proxiedImage, proxiedImageRaw, linkQuery } from './api.js';
 import { toModel, noticeModel, canonicalUrl } from './model.js';
 import { renderTicket, renderNotice, startClock, initViewer, openDialog, closeOnBackdrop, setPosterOriginal } from './view.js';
-import { applyTheme, palette } from './themes.js';
+import { applyTheme, palette, themeFontReady } from './themes.js';
 import { initShare, prepare } from './share.js';
 
 const cfg = window.BDG_CONFIG || {};
@@ -58,8 +58,8 @@ function posterTicketJob(m) {
   const imgs = loadImages(m.brand);
   return Promise.all([
     loadPosterOnce(m.brand.poster), import('./ticket-stub.js'), imgs.logo,
-    import('./ticket-image.js').then((t) => t.fontsReady())
-  ]).then(([f, st, logo]) => st.buildPosterTicket(f, m, { logo }));
+    import('./ticket-image.js').then((t) => t.fontsReady()), themeFontReady(m.brand.theme)
+  ]).then(([f, st, logo]) => st.buildPosterTicket(f, m, { logo, theme: m.brand.theme }));
 }
 
 function buildImage(m) {

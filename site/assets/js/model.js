@@ -61,7 +61,8 @@ export function buildBrand(b = {}) {
     initial: (company.replace(/[^A-Za-zÁÉÍÓÚÑ0-9]/g, '').charAt(0) || 'R').toUpperCase(),
     logo: safeUrl(b.logo), hero: safeUrl(b.hero), poster: safeUrl(b.poster), terms: safeUrl(b.terms, true),
     theme: /^[a-z]{3,12}$/.test(clean(b.theme)) ? clean(b.theme) : 'neon',
-    shareText: clean(b.shareText)
+    shareText: clean(b.shareText),
+    shop: safeUrl(b.shop, true)          // AY2: página para elegir más números (solo https)
   };
 }
 
