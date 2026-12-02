@@ -5,7 +5,8 @@
 const cfg = window.BDG_CONFIG || {};
 const boot = window.__bdg || {};
 const CACHE_PREFIX = 'bdg:v1:';
-const CACHE_MAX_AGE = 15 * 60 * 1000;
+const CACHE_MAX_AGE = 7 * 24 * 3600 * 1000;   // última versión conocida: se pinta al instante y se refresca en vivo
+const store = (() => { try { return window.localStorage; } catch { return null; } })();
 
 function apiUrl(params) {
   const sep = cfg.API_URL.includes('?') ? '&' : '?';
@@ -22,23 +23,28 @@ async function getJson(url, timeout = cfg.API_TIMEOUT_MS || 20000) {
   } finally { clearTimeout(timer); }
 }
 
-/** Última respuesta válida de este enlace (sesión actual): pintado instantáneo al volver. */
+/** Última respuesta válida de este enlace (este dispositivo): pintado instantáneo; los datos frescos llegan enseguida. */
 export function cached() {
-  if (!boot.query) return null;
+  if (!boot.query || !store) return null;
   try {
-    const raw = sessionStorage.getItem(CACHE_PREFIX + boot.query);
+    const raw = store.getItem(CACHE_PREFIX + boot.query);
     if (!raw) return null;
     const { at, data } = JSON.parse(raw);
     return Date.now() - at < CACHE_MAX_AGE ? data : null;
   } catch { return null; }
 }
 
-/** Guarda solo respuestas válidas; una boleta anulada, vencida o pausada borra la copia de la sesión. */
+/** Guarda solo respuestas válidas; una boleta anulada, vencida o pausada borra la copia. Limpia copias viejas. */
 function remember(data) {
-  if (!data || !data.status) return;
+  if (!data || !data.status || !store) return;
   try {
-    if (data.status === 'ok') sessionStorage.setItem(CACHE_PREFIX + boot.query, JSON.stringify({ at: Date.now(), data }));
-    else if (data.status !== 'error') sessionStorage.removeItem(CACHE_PREFIX + boot.query);
+    if (data.status === 'ok') store.setItem(CACHE_PREFIX + boot.query, JSON.stringify({ at: Date.now(), data }));
+    else if (data.status !== 'error') store.removeItem(CACHE_PREFIX + boot.query);
+    for (let i = store.length - 1; i >= 0; i--) {
+      const key = store.key(i);
+      if (!key || !key.startsWith(CACHE_PREFIX) || key === CACHE_PREFIX + boot.query) continue;
+      try { if (Date.now() - JSON.parse(store.getItem(key)).at > CACHE_MAX_AGE) store.removeItem(key); } catch { store.removeItem(key); }
+    }
   } catch { /* lleno o bloqueado */ }
 }
 

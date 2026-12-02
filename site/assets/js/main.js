@@ -1,10 +1,12 @@
 /**
  * Orquestación: datos → vista → imagen compartible.
  * Se comparte el afiche de Notificaciones!B2 a tamaño real + talón de la boleta; sin afiche, la boleta dibujada.
+ * En vivo: pinta al instante la última versión guardada, la reemplaza con la del servidor y, mientras la
+ * página está visible, vuelve a consultar cada ~20 s (y al regresar a la pestaña) resaltando lo que cambie.
  */
 import { loadTicket, cached, proxiedImage, proxiedImageRaw, linkQuery } from './api.js';
 import { toModel, noticeModel, canonicalUrl } from './model.js';
-import { renderTicket, renderNotice, startClock, initViewer, openDialog, closeOnBackdrop, setPosterOriginal } from './view.js';
+import { renderTicket, renderNotice, renderSeal, setSyncing, toast, startClock, initViewer, openDialog, closeOnBackdrop, setPosterOriginal } from './view.js';
 import { applyTheme, palette, themeFontReady } from './themes.js';
 import { initShare, prepare } from './share.js';
 
@@ -16,6 +18,11 @@ let images = null;      // { logo, hero } promesas, cargadas una sola vez por UR
 let poster = null;      // { url, job } afiche original, descargado una sola vez por URL
 let posterFile = null;  // afiche ya descargado (para el visor)
 let lastKey = '';
+let imageFresh = false;  // la imagen compartible ya se generó con datos del servidor (no de la copia guardada)
+
+const LIVE_EVERY_MS = 20000;          // consulta en vivo mientras la página está visible
+const LIVE_FOR_MS = 30 * 60 * 1000;   // deja de consultar tras 30 min sin volver a la pestaña
+let liveTimer = 0, liveUntil = 0, liveBusy = false;
 
 function modelFrom(res) {
   return toModel(res, { pageUrl: canonicalUrl(location.href, linkQuery()), shareTemplate: cfg.SHARE_TEXT || '' });
@@ -73,11 +80,15 @@ function buildImage(m) {
   return job;
 }
 
-function show(res, { fromCache = false } = {}) {
+function show(res, { fromCache = false, live = false } = {}) {
   const key = contentKey(res);
   if (key === lastKey && !fromCache) {
-    // Mismo contenido: solo refrescar el sello emitido por el servidor.
-    if (res.status === 'ok') { const m = modelFrom(res); model.security = m.security; renderTicket(model); scheduleImage(model); }
+    // Mismo contenido: solo el sello emitido por el servidor (sin repintar ni regenerar la imagen).
+    if (res.status === 'ok' && model) {
+      model.security = modelFrom(res).security;
+      renderSeal(model);
+      if (!imageFresh) { imageFresh = true; scheduleImage(model); }
+    }
     return;
   }
   lastKey = key;
@@ -90,10 +101,44 @@ function show(res, { fromCache = false } = {}) {
   const m = modelFrom(res);
   applyTheme(m.brand.theme);
   if (m.status !== 'ok') { renderNotice(m, retry); return; }
+  const before = live && document.documentElement.dataset.state === 'ok' ? model : null;
   model = m;
-  renderTicket(m);
+  renderTicket(m, before);
+  imageFresh = !fromCache;
   scheduleImage(m);
+  if (before) toast('Boleta actualizada con los datos más recientes', 2600);
 }
+
+/* ---------- En vivo ---------- */
+
+function scheduleLive() {
+  clearTimeout(liveTimer);
+  if (!liveUntil) liveUntil = Date.now() + LIVE_FOR_MS;
+  const state = document.documentElement.dataset.state;
+  if (document.hidden || Date.now() > liveUntil || state === 'invalid' || state === 'missing') return;
+  liveTimer = setTimeout(refreshLive, LIVE_EVERY_MS + Math.random() * 4000);   // sin sincronizar a todos los visitantes
+}
+
+async function refreshLive() {
+  if (liveBusy || document.hidden) return;
+  liveBusy = true;
+  clearTimeout(liveTimer);
+  setSyncing(true, null);
+  try {
+    const res = await loadTicket();
+    setSyncing(false);
+    if (res.status !== 'error' && res.status !== 'offline' && res.status !== 'missing') show(res, { live: true });
+  } catch { setSyncing(false); } finally {
+    liveBusy = false;
+    scheduleLive();
+  }
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { clearTimeout(liveTimer); return; }
+  liveUntil = Date.now() + LIVE_FOR_MS;
+  refreshLive();                                   // al volver a la pestaña: datos al día de inmediato
+});
 
 function scheduleImage(m) {
   // Prioriza el primer pintado; la imagen se prepara justo después (sin bloquear la interacción).
@@ -127,14 +172,16 @@ async function main() {
   initUi();
   // Pintado instantáneo si este enlace ya se abrió en la sesión; luego se actualiza con datos frescos.
   const prev = cached();
-  if (prev) show(prev, { fromCache: true });
+  if (prev) { show(prev, { fromCache: true }); if (model) setSyncing(true); }
+  liveBusy = true;
   const fresh = await loadTicket();
+  liveBusy = false;
+  setSyncing(false);
   if (prev && (fresh.status === 'error' || fresh.status === 'offline')) {
-    const { toast } = await import('./view.js');
+    if (model) renderSeal(model);
     toast('Sin conexión con el servidor · mostrando la última versión', 4000);
-    return;
-  }
-  show(fresh);
+  } else show(fresh, { live: !!prev });
+  scheduleLive();
 }
 
 main();

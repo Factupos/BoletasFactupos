@@ -13,7 +13,7 @@ var BDG_CFG = {
   // URL pública de la página. Preferible definirla en Script Property BDG_PAGES_URL.
   PAGES_URL: '',
   THEMES: ['neon', 'royal', 'candy', 'aurora', 'tropical', 'chrome'],
-  TTL_CONFIG: 120,      // s · configuración del negocio (logo, nombre, tema, AQ2…)
+  TTL_CONFIG: 60,       // s · configuración del negocio (logo, nombre, tema, AQ2, AY2…)
   TTL_ROW: 21600,       // s · índice número → fila (se verifica en cada lectura)
   TTL_IMG: 21600,       // s · imágenes del proxy
   IMG_MAX_BYTES: 4 * 1024 * 1024,
@@ -25,12 +25,12 @@ var BDG_CFG = {
 };
 
 function bdgProp_(name) {
-  bdgProp_.c = bdgProp_.c || {};
-  if (name in bdgProp_.c) return bdgProp_.c[name];
-  var v = null;
-  try { v = PropertiesService.getScriptProperties().getProperty(name); } catch (e) {}
-  bdgProp_.c[name] = v || '';
-  return bdgProp_.c[name];
+  if (!bdgProp_.c) {                       // una sola llamada al servicio por ejecución (antes: una por propiedad)
+    bdgProp_.c = {};
+    try { bdgProp_.c = PropertiesService.getScriptProperties().getProperties() || {}; } catch (e) {}
+  }
+  var v = bdgProp_.c[name];
+  return v === null || v === undefined ? '' : String(v);
 }
 
 function bdgSecret_() {

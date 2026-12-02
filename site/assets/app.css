@@ -117,6 +117,13 @@ img { max-width: 100%; }
 .seal-clock { display: inline-flex; align-items: center; gap: 6px; font: 700 13px var(--mono); font-variant-numeric: tabular-nums; }
 .seal-clock i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); animation: pulse 1.6s infinite; }
 @keyframes pulse { 50% { opacity: .35; } }
+/* En vivo: punto ámbar mientras se consulta el servidor; destello en los datos que cambian */
+.is-syncing .seal-clock i { background: var(--warn); box-shadow: 0 0 10px var(--warn); animation-duration: .5s; }
+.is-updated { border-radius: 8px; animation: upd 2.6s ease-out; }
+@keyframes upd {
+  0%, 30% { background: color-mix(in srgb, var(--a1) 32%, transparent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--a1) 32%, transparent); }
+  100% { background: transparent; box-shadow: 0 0 0 5px transparent; }
+}
 
 /* ---------- Skeleton ---------- */
 .sk { display: inline-block; height: .9em; border-radius: 6px; vertical-align: middle;

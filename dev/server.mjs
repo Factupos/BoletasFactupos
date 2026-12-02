@@ -58,6 +58,7 @@ function devIndex() {
 <h1>BoletasDG · enlaces de prueba</h1><p>API local ejecutando <code>apps-script/src</code> con datos ficticios.</p>
 <ul>${links.map(([l, q]) => `<li><a href="/${q}">${l}</a> <code>${q}</code></li>`).join('')}</ul>
 <p>Tema (Notificaciones!B7): ${themes.map((x, i) => `<a href="/dev/theme?n=${i + 1}">${x}</a>`).join(' · ')}</p>
+<p>En vivo: <a href="/dev/abonar">abonar $5.000 a la 0027</a></p>
 <p>Imágenes de prueba (E2/B2): <a href="/dev/images?on=0">quitar</a> · <a href="/dev/images?on=1">poner</a></p>
 <p>Control AQ2: <a href="/dev/gate?d=2020-01-01">pausar</a> · <a href="/dev/gate?d=">activar</a></p>`;
 }
@@ -75,6 +76,11 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/dev') return send(200, devIndex(), 'text/html; charset=utf-8');
     if (url.pathname === '/dev/theme') { sheets.Notificaciones[6][1] = Number(url.searchParams.get('n')); gas.ctx.bdgLimpiarCache(); return send(302, '', 'text/plain', { Location: '/dev' }); }
+    if (url.pathname === '/dev/abonar') {   // suma $5.000 a los abonos de la 0027 (probar la actualización en vivo)
+      const row = sheets.Numero_De_Rifas.find((r) => String(r[0]).replace(/^0+/, '') === '27');
+      if (row) { row[11] = Number(row[11] || 0) + 5000; row[12] = Math.max(0, Number(row[12] || 0) - 5000); }
+      return send(302, '', 'text/plain', { Location: '/dev' });
+    }
     if (url.pathname === '/dev/images') {   // ?on=0 quita encabezado E2 y afiche B2 de prueba (capturas limpias del catálogo de temas)
       const n = sheets.Notificaciones[1], on = url.searchParams.get('on') !== '0';
       if (!devImages) devImages = [n[1], n[4]];

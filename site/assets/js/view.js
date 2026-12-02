@@ -56,7 +56,8 @@ function renderBrand(b) {
   setImg($('hero'), b.hero, () => top.classList.remove('has-hero'));
 }
 
-export function renderTicket(m) {
+/** Pinta la boleta. Con `prev` (actualización en vivo) resalta los datos que cambiaron. */
+export function renderTicket(m, prev = null) {
   root.dataset.state = 'ok';
   $('notice').hidden = true;
   const tk = $('ticket');
@@ -101,16 +102,8 @@ export function renderTicket(m) {
     setImg(img, orig ? orig.displayUrl : m.brand.poster, () => { if (!(posterOrig && posterOrig.url === m.brand.poster)) poster.hidden = true; });
   } else poster.hidden = true;
 
-  // Sello
-  const seal = $('seal');
-  seal.disabled = !m.security.verified;
-  setText('sealTitle', m.security.verified ? 'Original · enlace verificado' : 'Sin verificación');
-  setText('sealSub', m.security.fingerprint ? 'Huella ' + m.security.fingerprint.slice(0, 9) : '');
-  setText('sNum', t.number);
-  setText('sFp', m.security.fingerprint || '----');
-  setText('sIssued', m.security.issuedAt || '----');
-  setText('sNonce', m.security.nonce || '----');
-  setText('sUntil', m.until || 'Sin vencimiento');
+  renderSeal(m);
+  if (prev && prev.ticket) flashChanges(prev.ticket, t);
   $('termsBtn').hidden = !m.brand.terms;
   renderShop(m.brand.shop);
   $('actions').hidden = false;
@@ -122,6 +115,37 @@ function renderShop(url) {
   const a = $('shop');
   a.hidden = !url;
   if (url) a.href = url; else a.removeAttribute('href');
+}
+
+/** Sello de autenticidad (cambia en cada respuesta del servidor; no requiere repintar la boleta). */
+export function renderSeal(m) {
+  $('seal').disabled = !m.security.verified;
+  setText('sealTitle', m.security.verified ? 'Original · enlace verificado' : 'Sin verificación');
+  if (!root.classList.contains('is-syncing-label')) setText('sealSub', m.security.fingerprint ? 'Huella ' + m.security.fingerprint.slice(0, 9) : '');
+  setText('sNum', m.ticket.number);
+  setText('sFp', m.security.fingerprint || '----');
+  setText('sIssued', m.security.issuedAt || '----');
+  setText('sNonce', m.security.nonce || '----');
+  setText('sUntil', m.until || 'Sin vencimiento');
+}
+
+/** Indicador "actualizando": punto del reloj en ámbar y texto bajo el sello mientras llegan datos frescos. */
+export function setSyncing(on, label = 'Actualizando datos en vivo…') {
+  root.classList.toggle('is-syncing', on);
+  root.classList.toggle('is-syncing-label', on && !!label);
+  if (on && label) setText('sealSub', label);
+}
+
+function flashChanges(a, b) {
+  const pairs = [['name', a.name, b.name], ['phone', a.phone, b.phone], ['address', a.address, b.address],
+    ['paid', a.paidText, b.paidText], ['due', a.state + a.dueText, b.state + b.dueText], ['number', a.number, b.number]];
+  for (const [id, x, y] of pairs) {
+    if (x === y) continue;
+    const el = $(id);
+    el.classList.remove('is-updated');
+    void el.offsetWidth;                       // reinicia la animación
+    el.classList.add('is-updated');
+  }
 }
 
 const moneyShort = (n) => '$ ' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');

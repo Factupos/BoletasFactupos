@@ -145,6 +145,31 @@ test('enlace de AppSheet ?k=[HMAC]&CD=[Token]: activo por defecto, CD debe coinc
   assert.equal(g.request({ k, CD: 'NUEVO9' }).status, 'ok');
 });
 
+test('AppSheet ?k=&CD=: fila recordada acelera la reapertura y se verifica siempre contra el libro', () => {
+  const b = book();
+  const g = createGas({ sheets: b, props: { SECRET_KEY: TEST_SECRET }, now: NOW });
+  const k = hmacHex('0027');
+  assert.equal(g.request({ k, CD: '777' }).status, 'ok');
+  const r = Number(g.cacheStore.get('bdg:kr:' + k));
+  assert.ok(r >= 2, 'se recuerda la fila del enlace');
+  // abonos cambiados en el libro: la reapertura ve el dato nuevo (la fila se lee siempre)
+  b.Numero_De_Rifas[r - 1][11] = 45000;
+  g.newExecution();
+  assert.equal(g.request({ k, CD: '777' }).ticket.paid, 45000);
+  // se inserta una fila arriba: la fila recordada ya es otra boleta → se busca de nuevo, sin mezclar datos
+  b.Numero_De_Rifas.splice(1, 0, ['0777', '', '', 'Otra Persona', '', '', '', '777', '', '', '', 1, 1]);
+  g.newExecution();
+  const moved = g.request({ k, CD: '777' });
+  assert.equal(moved.status, 'ok');
+  assert.equal(moved.ticket.number, '0027');
+  assert.equal(moved.ticket.name, 'Juan Pérez');
+  assert.equal(Number(g.cacheStore.get('bdg:kr:' + k)), r + 1, 'la fila recordada se corrige');
+  // Token cambiado: la fila recordada no sirve para validar un CD viejo
+  b.Numero_De_Rifas[r][7] = 'NUEVO9';
+  g.newExecution();
+  assert.equal(g.request({ k, CD: '777' }).status, 'revoked');
+});
+
 test('AppSheet: Token guardado como número o repetido en varias filas', () => {
   const b = book();
   b.Numero_De_Rifas[1][7] = 123;          // 0001 con H numérico (Sheets quita los ceros)

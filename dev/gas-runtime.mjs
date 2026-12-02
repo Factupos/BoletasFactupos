@@ -97,7 +97,7 @@ export function createGas({ sheets = {}, props = {}, now = null, fetchMap = {}, 
       openById: () => { stats.openById++; return ss; },
       getActiveSpreadsheet: () => ss
     },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null) }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null), getProperties: () => ({ ...props }) }) },
     CacheService: {
       getScriptCache: () => ({
         get: (k) => (cacheStore.has(k) ? cacheStore.get(k) : null),

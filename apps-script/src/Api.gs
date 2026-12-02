@@ -250,14 +250,23 @@ function bdgRowFromKCd_(k, cd) {
   if (!sheet) return null;
   var key = bdgSecret_(), want = bdgCodeNorm_(cd);
   if (!want) return null;
+  var ok = function (row) { var n = bdgNorm_(row[0]); return n && bdgCodeNorm_(row[7]) === want && bdgCtEq_(bdgHmacHex_(key, n), k) ? n : ''; };
+  // Atajo: fila recordada para este enlace (se verifica contra el libro en cada lectura: número, H y HMAC)
+  var cache = bdgCache_(), ck = 'bdg:kr:' + k, r = cache ? Number(cache.get(ck)) : 0;
+  if (r >= 2) {
+    var fast = sheet.getRange(r, 1, 1, 13).getValues()[0], fn = ok(fast);
+    if (fn) return { numero: fn, row: fast };
+  }
   var variants = [String(cd).trim(), want].filter(function (v, i, a) { return v && a.indexOf(v) === i; });
   var colH = sheet.getRange('H2:H');
   for (var v = 0; v < variants.length; v++) {
     var cells = colH.createTextFinder(variants[v]).matchEntireCell(true).findAll();
     for (var i = 0; i < cells.length && i < 25; i++) {
-      var row = sheet.getRange(cells[i].getRow(), 1, 1, 13).getValues()[0];
-      var norm = bdgNorm_(row[0]);
-      if (norm && bdgCodeNorm_(row[7]) === want && bdgCtEq_(bdgHmacHex_(key, norm), k)) return { numero: norm, row: row };
+      var rn = cells[i].getRow(), row = sheet.getRange(rn, 1, 1, 13).getValues()[0], norm = ok(row);
+      if (norm) {
+        if (cache) { try { cache.put(ck, String(rn), BDG_CFG.TTL_ROW); } catch (e) {} }
+        return { numero: norm, row: row };
+      }
     }
   }
   return null;
