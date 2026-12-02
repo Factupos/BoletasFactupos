@@ -50,7 +50,7 @@ test('modelo completo y mensaje para compartir', () => {
   assert.equal(m.until, '31/12/2026');
   assert.equal(m.brand.terms, '');
   assert.equal(m.share.filename, 'Boleta-0027-Gran-Rifa-DG.jpg');
-  assert.equal(m.share.text, '🎟️ 0027 · Gran Rifa DG\nJuan Pérez\nSaldo pendiente: $ 30.000\nhttps://u.github.io/b/?t=abc');
+  assert.equal(m.share.text, '🎟️ 0027 · Gran Rifa DG\nJuan Pérez\n💳 Saldo pendiente: $ 30.000\nhttps://u.github.io/b/?t=abc');
 });
 
 test('mensaje del libro (B9) tiene prioridad', () => {
@@ -69,4 +69,23 @@ test('estados sin boleta', () => {
   assert.equal(r.ticket, undefined, 'una boleta anulada no tiene datos que pintar');
   assert.equal(isoToText('mal'), '');
   assert.equal(slug('Rifas Ñandú & Cía'), 'Rifas-Nandu-Cia');
+});
+
+test('mensaje al compartir (config.js): formal, corto y sin líneas vacías sobrantes', async () => {
+  globalThis.window = {};
+  await import('../site/assets/config.js');
+  const tpl = globalThis.window.BDG_CONFIG.SHARE_TEXT;
+  const base = { status: 'ok', brand: { company: 'TOYOCLASICOS' } };
+  const url = 'https://factupos.github.io/Boletatoyoclasicos/?k=x&CD=y';
+  const msg = (ticket) => toModel({ ...base, ticket: { number: '0027', found: true, name: 'Juan Pérez', ...ticket } }, { pageUrl: url, shareTemplate: tpl }).share.text;
+
+  assert.equal(msg({ paid: 20000, due: 30000 }),
+    '🎟️ *Boleta N.º 0027* · TOYOCLASICOS\n👤 Juan Pérez\n💳 Saldo pendiente: $ 30.000\n\n' +
+    'Puedes comprobar que es original en este enlace:\n' + url + '\n\n¡Gracias por participar y mucha suerte! 🍀');
+  assert.match(msg({ paid: 50000, due: 0 }), /\n✅ Pagada en su totalidad\n/);
+  assert.match(msg({ paid: 15000, due: null }), /\n💵 Abonado: \$ 15\.000\n/);
+  // sin abonos ni saldo: la línea de estado desaparece, sin dejar huecos dobles
+  const none = msg({ paid: null, due: null });
+  assert.doesNotMatch(none, /\n\n\n/);
+  assert.match(none, /👤 Juan Pérez\n\nPuedes comprobar/);
 });

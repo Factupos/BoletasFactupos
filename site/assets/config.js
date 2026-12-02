@@ -9,7 +9,17 @@ window.BDG_CONFIG = Object.freeze({
   // Mensaje que acompaña la imagen al compartir (si Notificaciones!B9 está vacío).
   // Variables: {numero} {nombre} {empresa} {abonos} {saldo} {estado} {vence} {enlace}
   // Una línea cuya variable quede vacía se omite.
-  SHARE_TEXT: '🎟️ Boleta N.º {numero} · {empresa}\n👤 {nombre}\n{estado}\n✅ Verifícala aquí: {enlace}',
+  // *texto* = negrita en WhatsApp.
+  SHARE_TEXT: [
+    '🎟️ *Boleta N.º {numero}* · {empresa}',
+    '👤 {nombre}',
+    '{estado}',
+    '',
+    'Puedes comprobar que es original en este enlace:',
+    '{enlace}',
+    '',
+    '¡Gracias por participar y mucha suerte! 🍀'
+  ].join('\n'),
 
   // Imagen compartible: 1080 px de ancho (nítida en WhatsApp sin pesar), JPEG.
   IMAGE: { width: 1080, quality: 0.9, qr: true },

@@ -103,7 +103,9 @@ export function toModel(res, { pageUrl = '', shareTemplate = '' } = {}) {
       text: fillTemplate(template, {
         numero: ticket.number, nombre: ticket.found ? ticket.name : '', empresa: brand.company,
         abonos: ticket.paid > 0 ? ticket.paidText : '', saldo: ticket.due > 0 ? ticket.dueText : '',
-        estado: ticket.state === 'paid' ? '✓ Pagada en su totalidad' : ticket.state === 'due' ? `Saldo pendiente: ${ticket.dueText}` : '',
+        estado: ticket.state === 'paid' ? '✅ Pagada en su totalidad'
+          : ticket.state === 'due' ? `💳 Saldo pendiente: ${ticket.dueText}`
+          : ticket.paid > 0 ? `💵 Abonado: ${ticket.paidText}` : '',
         vence: base.until, enlace: pageUrl
       }),
       url: pageUrl
