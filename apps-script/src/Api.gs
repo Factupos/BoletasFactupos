@@ -1,7 +1,9 @@
 /**
  * BoletasDG · Api.gs — API JSON de solo lectura para la página pública.
  *  ?api=1&t=TOKEN  |  ?api=1&k=…&fe=…  |  ?api=1&k=…&cd=…  |  ?api=1&n=…&cd=…  |  ?api=1&img=logo|hero|poster|terms
- * El ID del libro (Script Property SPREADSHEET_ID) y la clave nunca se incluyen en la respuesta.
+ *  &cliente=nombre → libro de esa empresa (Script Property CLIENTE_<cliente> = "ID_DEL_LIBRO|CLAVE").
+ *  (no usar ?c=: Apps Script responde 400 a ese parámetro)  ·  Sin cliente → libro principal (SPREADSHEET_ID + SECRET_KEY).
+ * El ID del libro y la clave nunca se incluyen en la respuesta.
  */
 
 /** Punto de entrada: devuelve JSON. Nunca expone detalles internos. */
@@ -9,7 +11,8 @@ function bdgHandleApi(e) {
   var params = (e && e.parameter) || {};
   var out;
   try {
-    out = params.img ? bdgImageProxy_(String(params.img)) : bdgResolve_(params);
+    if (!bdgUseClient_(params.cliente)) out = { status: 'invalid', message: 'Enlace inválido o incompleto. Solicita un enlace actualizado.' };
+    else out = params.img ? bdgImageProxy_(String(params.img)) : bdgResolve_(params);
   } catch (err) {
     try { Logger.log('bdgHandleApi: ' + (err && err.stack || err)); } catch (_) {}
     out = { status: 'error', message: 'No pudimos mostrar la boleta. Intenta de nuevo en unos minutos.' };
@@ -137,8 +140,58 @@ function bdgTicketFromRow_(numero, row) {
   };
 }
 
+/* ---- Varios clientes (un libro por empresa) en una sola BoletaAPI ---- */
+
+var BDG_CLIENT_RE = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;
+var BDG_CLIENT_PREFIX = 'CLIENTE_';
+
+/**
+ * Activa el cliente de la petición (?cliente=). '' = libro principal. → false si el cliente no existe.
+ * Las memorias por ejecución (libro, configuración) se descartan al cambiar de cliente.
+ */
+function bdgUseClient_(raw) {
+  var id = bdgStr_(raw).toLowerCase();
+  var prev = bdgClient_.v ? bdgClient_.v.id : '';
+  if (id !== prev) { delete bdgSs_.v; delete bdgConfig_.v; }
+  bdgClient_.v = null;
+  if (!id) return true;
+  if (!BDG_CLIENT_RE.test(id)) return false;
+  var c = bdgParseClient_(bdgProp_(BDG_CLIENT_PREFIX + id));
+  if (!c) return false;
+  c.id = id;
+  // espacio de caché propio: nombre + huella del libro (si se cambia el libro, no se reutiliza nada)
+  c.ns = 'c:' + id + ':' + bdgHmacHex_('bdg-ns', c.sheetId).slice(0, 8) + ':';
+  bdgClient_.v = c;
+  return true;
+}
+
+/** "ID_DEL_LIBRO|CLAVE" → { sheetId, key } | null */
+function bdgParseClient_(raw) {
+  var s = bdgStr_(raw), bar = s.indexOf('|');
+  if (bar < 1) return null;
+  var sheetId = s.slice(0, bar).trim(), key = s.slice(bar + 1).trim();
+  if (!/^[A-Za-z0-9_-]{20,}$/.test(sheetId) || !key) return null;
+  return { sheetId: sheetId, key: key };
+}
+
+/** Nombres de los clientes registrados (propiedades CLIENTE_*). */
+function bdgClientes_() {
+  bdgProp_('');
+  return Object.keys(bdgProp_.c).filter(function (k) { return k.indexOf(BDG_CLIENT_PREFIX) === 0; })
+    .map(function (k) { return k.slice(BDG_CLIENT_PREFIX.length); })
+    .filter(function (id) { return BDG_CLIENT_RE.test(id); });
+}
+
+/** Clave de caché del cliente activo (el libro principal conserva las claves de siempre). */
+function bdgCk_(s) {
+  var c = bdgClient_();
+  return 'bdg:' + (c ? c.ns : '') + s;
+}
+
 function bdgSs_() {
   if (bdgSs_.v) return bdgSs_.v;
+  var c = bdgClient_();
+  if (c) { bdgSs_.v = SpreadsheetApp.openById(c.sheetId); return bdgSs_.v; }   // cliente: nunca el libro principal
   var id = bdgProp_('SPREADSHEET_ID') || (typeof SPREADSHEET_ID !== 'undefined' ? SPREADSHEET_ID : '');
   bdgSs_.v = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
   return bdgSs_.v;
@@ -153,7 +206,7 @@ function bdgCache_() {
 /** Configuración del negocio, cacheada TTL_CONFIG segundos (una sola ida al libro). */
 function bdgConfig_() {
   if (bdgConfig_.v) return bdgConfig_.v;
-  var cache = bdgCache_(), key = 'bdg:cfg:v1';
+  var cache = bdgCache_(), key = bdgCk_('cfg:v1');
   if (cache) {
     var hit = cache.get(key);
     if (hit) { try { bdgConfig_.v = JSON.parse(hit); return bdgConfig_.v; } catch (e) {} }
@@ -225,7 +278,7 @@ function bdgFindTicket_(norm) {
   if (!norm) return null;
   var sheet = bdgSs_().getSheetByName(BDG_CFG.SHEET_TICKETS);
   if (!sheet) return null;
-  var cache = bdgCache_(), key = 'bdg:row:' + norm;
+  var cache = bdgCache_(), key = bdgCk_('row:' + norm);
   var r = cache ? Number(cache.get(key)) : 0;
   if (r >= 2) {
     var row = sheet.getRange(r, 1, 1, 13).getValues()[0];
@@ -252,7 +305,7 @@ function bdgRowFromKCd_(k, cd) {
   if (!want) return null;
   var ok = function (row) { var n = bdgNorm_(row[0]); return n && bdgCodeNorm_(row[7]) === want && bdgCtEq_(bdgHmacHex_(key, n), k) ? n : ''; };
   // Atajo: fila recordada para este enlace (se verifica contra el libro en cada lectura: número, H y HMAC)
-  var cache = bdgCache_(), ck = 'bdg:kr:' + k, r = cache ? Number(cache.get(ck)) : 0;
+  var cache = bdgCache_(), ck = bdgCk_('kr:' + k), r = cache ? Number(cache.get(ck)) : 0;
   if (r >= 2) {
     var fast = sheet.getRange(r, 1, 1, 13).getValues()[0], fn = ok(fast);
     if (fn) return { numero: fn, row: fast };
@@ -276,7 +329,7 @@ function bdgRowFromKCd_(k, cd) {
 function bdgLegacyNumberFromK_(k) {
   k = String(k).toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(k)) return '';
-  var key = bdgSecret_(), cache = bdgCache_(), ck = 'bdg:k:' + k;
+  var key = bdgSecret_(), cache = bdgCache_(), ck = bdgCk_('k:' + k);
   var hit = cache ? cache.get(ck) : null;
   if (hit && bdgCtEq_(bdgHmacHex_(key, hit), k)) return hit;
   var sheet = bdgSs_().getSheetByName(BDG_CFG.SHEET_TICKETS);
@@ -335,7 +388,7 @@ function bdgImageProxy_(name) {
   var url = bdgConfig_()[map[name]];
   if (!bdgHttpsOk_(url)) return { status: 'empty' };
   var cache = bdgCache_();
-  var base = 'bdg:img2:' + name + ':' + bdgHmacHex_('img', url).slice(0, 16);
+  var base = bdgCk_('img2:' + name) + ':' + bdgHmacHex_('img', url).slice(0, 16);
   if (cache) {
     var meta = cache.get(base);
     if (meta) {
@@ -387,11 +440,16 @@ function bdgOriginalUrl_(url) {
   return m ? 'https://drive.google.com/uc?export=download&id=' + m[1] : '';
 }
 
-/** Ejecutar a mano tras cambiar logo, nombre, tema, AQ2… para verlo al instante. */
+/** Ejecutar a mano tras cambiar logo, nombre, tema, AQ2… para verlo al instante (libro principal y todos los clientes). */
 function bdgLimpiarCache() {
-  var c = bdgCache_();
-  if (c) c.remove('bdg:cfg:v1');
-  return 'Caché de configuración limpiada';
+  var c = bdgCache_(), prev = bdgClient_.v ? bdgClient_.v.id : '';
+  if (!c) return 'Caché no disponible';
+  var keys = ['bdg:cfg:v1'];
+  bdgClientes_().forEach(function (id) { if (bdgUseClient_(id)) keys.push(bdgCk_('cfg:v1')); });
+  bdgUseClient_(prev);
+  delete bdgConfig_.v;
+  keys.forEach(function (k) { c.remove(k); });
+  return 'Caché de configuración limpiada (' + keys.length + (keys.length === 1 ? ' libro)' : ' libros)');
 }
 
 /** Importe a entero. null = ausente; -1 = negativo / no interpretable como deuda. */

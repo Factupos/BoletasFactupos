@@ -1,22 +1,47 @@
-# BoletasDG
+# BoletasFactupos (BoletasDG)
 
 Página pública de la boleta (GitHub Pages) que genera una **imagen compartible** (WhatsApp, etc.)
-y lee los datos del mismo libro de Google Sheets a través de una **API JSON en Apps Script**.
+y lee los datos de Google Sheets a través de una **API JSON en Apps Script**.
+**Una sola página y una sola API para todas las empresas**: cada empresa tiene su libro, su clave y su tema.
 
 ```
-Navegador ──GET ?api=1&t=TOKEN──▶ Apps Script BoletaAPI ──▶ Google Sheets (solo lee)
-   │                                  ▲ clave HMAC + ID del libro: SOLO aquí
-   └─ GitHub Pages (site/): HTML/CSS/JS estático, sin secretos
+/BoletasFactupos/<empresa>/?k=…&CD=…  ──GET ?api=1&cliente=<empresa>&…──▶ BoletaAPI ──▶ libro de esa empresa (solo lee)
+   │                                                               ▲ CLIENTE_<empresa> = ID del libro|clave: SOLO aquí
+   └─ GitHub Pages (site/ + una carpeta por empresa): estático, sin secretos
 ```
+
+## Varias empresas
+
+| Acción | Pasos |
+|---|---|
+| **Alta de una empresa** | 1) BoletaAPI → Propiedades del script → `CLIENTE_<nombre>` = `ID_DEL_LIBRO\|SECRET_KEY_DE_ESE_LIBRO` · 2) ejecutar `bdgVerificarInstalacion` (revisa todos los libros y muestra el valor para AppSheet) · 3) añadir `<nombre>` a `clientes.txt` y publicar (push) · 4) AppSheet de esa empresa: `Notificaciones[Script_Boleta]` = `https://factupos.github.io/BoletasFactupos/<nombre>/` |
+| **Actualizar todas** | `git push` (página de todas) + BoletaAPI → *Gestionar implementaciones* → *Nueva versión* (API de todas). Dos pasos fijos, sean 2 o 50 empresas. |
+| **Volver atrás** | *Gestionar implementaciones* → elegir la versión anterior (todas a la vez). |
+| **Pausar una empresa** | Su `Notificaciones!AQ2` (como siempre), o borrar su propiedad `CLIENTE_<nombre>`. |
+
+- `<nombre>`: minúsculas, números y guiones (máx. 32). No cambiarlo después: rompe los enlaces ya enviados.
+- La cuenta de BoletaAPI (perezrifas8) debe tener acceso de lectura a cada libro.
+- Tema, logo, afiche, mensaje y botón AY2 salen del libro de cada empresa. La caché del servidor y la copia del navegador van separadas por empresa.
+- Capacidad: Apps Script admite ~30 ejecuciones simultáneas **por cuenta** (todas las empresas suman). Con la consulta en vivo cada ~20 s son unas 300 boletas abiertas a la vez; si se queda corto, subir `LIVE_EVERY_MS` (`site/assets/js/main.js`) o repartir empresas en otra cuenta.
+- El parámetro se llama `cliente` (Apps Script rechaza `?c=` con error 400).
+- Sin `cliente` (página raíz) se usa el libro principal `SPREADSHEET_ID` + `SECRET_KEY` (formato anterior, opcional).
+
+### Migración desde `Boletatoyoclasicos`
+GitHub **no redirige** las páginas al renombrar un repositorio. Para no romper los enlaces ya enviados:
+1. GitHub → repositorio `Boletatoyoclasicos` → *Settings* → renombrar a `BoletasFactupos`. En local: `git remote set-url origin https://github.com/Factupos/BoletasFactupos.git`.
+2. BoletaAPI: `BDG_PAGES_URL` = `https://factupos.github.io/BoletasFactupos/` y `CLIENTE_toyoclasicos` = mismo ID del libro y misma `SECRET_KEY` que hoy → *Nueva versión*.
+3. Push → la nueva página queda en `/BoletasFactupos/toyoclasicos/`.
+4. Crear un repositorio nuevo `Boletatoyoclasicos` solo con `migracion/Boletatoyoclasicos/index.html` y `404.html` (Pages desde la rama `main`): los enlaces viejos `?k=&CD=` / `?t=` se reenvían conservando sus parámetros.
+5. AppSheet de Toyo: `Script_Boleta` = `https://factupos.github.io/BoletasFactupos/toyoclasicos/`; libro de Toyo (si usa `=BOLETA_ENLACE`): su `BDG_PAGES_URL` = la misma dirección.
 
 ## Enlace de la boleta
 
 ### Desde AppSheet (forma principal, igual que el sistema original)
 
-`https://factupos.github.io/Boletatoyoclasicos/?k=[HMAC]&CD=[Token]`
+`https://factupos.github.io/BoletasFactupos/<empresa>/?k=[HMAC]&CD=[Token]`
 
 La fórmula de AppSheet no cambia: solo el valor de `Notificaciones[Script_Boleta]` pasa a ser
-`https://factupos.github.io/Boletatoyoclasicos/`. `k` es el HMAC del número (no se puede falsificar) y
+`https://factupos.github.io/BoletasFactupos/<empresa>/`. `k` es el HMAC del número (no se puede falsificar) y
 `CD` es el Token de la **columna H**.
 
 **Columna H:** la API compara el Token con el valor actual de la columna H (sin espacios ni ceros a la
@@ -70,9 +95,9 @@ El código fuente está en `apps-script/src/` (Token, Api, Enlaces, Main). `npm 
    pero el código nunca escribe: una prueba lo garantiza).
 3. Reemplazar `Código.gs` por `apps-script/dist/BoletaAPI.gs`.
 4. **Propiedades de la secuencia de comandos**:
-   - `SPREADSHEET_ID` = ID del libro (queda solo en el servidor).
-   - `SECRET_KEY` = la misma clave del proyecto actual del libro (así valen los enlaces nuevos y los `?k=`).
-   - `BDG_PAGES_URL` = `https://factupos.github.io/Boletatoyoclasicos/`
+   - `BDG_PAGES_URL` = `https://factupos.github.io/BoletasFactupos/`
+   - `CLIENTE_<nombre>` = `ID_DEL_LIBRO|CLAVE` por cada empresa (CLAVE = la `SECRET_KEY` del script de ese libro).
+   - Opcional, libro principal sin empresa: `SPREADSHEET_ID` + `SECRET_KEY`.
 5. Ejecutar `bdgVerificarInstalacion` (autoriza permisos y comprueba libro, hojas y un enlace de prueba).
 6. **Implementar → Nueva implementación → Aplicación web** · Ejecutar como: *Yo* · Acceso: *Cualquier usuario*.
    La cuenta del proyecto debe tener acceso al libro.
@@ -83,16 +108,16 @@ El código fuente está en `apps-script/src/` (Token, Api, Enlaces, Main). `npm 
 2. Propiedad del script `BDG_PAGES_URL` = la misma URL de la página.
 3. En la hoja: `=BOLETA_ENLACE(A2; $Z$1; H2)` (A = número, Z1 = fecha de vencimiento, H = código).
 
-### 3. GitHub Pages (repositorio `Boletatoyoclasicos`)
+### 3. GitHub Pages (repositorio `BoletasFactupos`)
 1. Poner la URL `/exec` de BoletaAPI en `site/assets/config.js` → `API_URL`.
 2. Subir el repositorio → **Settings → Pages → Source: GitHub Actions**.
-   El workflow ejecuta las pruebas y solo publica si pasan.
+   El workflow ejecuta las pruebas, crea `site/<empresa>/` para cada nombre de `clientes.txt` y solo publica si todo pasa.
 
 ## Desarrollo local
 
 ```bash
-npm test          # 31 pruebas: AppSheet k+CD, token, columna H, enlaces heredados, vencimiento (hora Bogotá), AQ2, importes, privacidad
-npm run dev       # http://localhost:5173/dev → enlaces de prueba con datos ficticios
+npm test          # 46 pruebas (incl. aislamiento entre empresas): AppSheet k+CD, token, columna H, enlaces heredados, vencimiento (hora Bogotá), AQ2, importes, privacidad
+npm run dev       # http://localhost:5173/dev → enlaces de prueba con datos ficticios (incluye la empresa ficticia /demo/)
 DELAY=2000 npm run dev   # simula la latencia de Apps Script
 ```
 

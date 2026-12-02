@@ -7,3 +7,6 @@ _referencia/
 secretos/
 *.xlsx
 .claude/settings.local.json
+
+# Generado por dev/build-clients.mjs (en el workflow)
+/site/*/index.html

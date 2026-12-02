@@ -18,6 +18,8 @@ function BOLETA_ENLACE(numero, vence, codigo) {
   var base = bdgProp_('BDG_PAGES_URL') || BDG_CFG.PAGES_URL;
   if (!base) return 'Configura BDG_PAGES_URL';
   base = base.replace(/[?#].*$/, '');
+  var cli = bdgClient_();                  // BoletaAPI con varios clientes: página de ese cliente (…/cliente/)
+  if (cli) base = base.replace(/\/?$/, '/') + cli.id + '/';
   return bdgMap3_(numero, vence, codigo, function (n, f, c) {
     var t = bdgTokenFor_(n, f, c);
     return /^[A-Za-z0-9_-]{27}$/.test(t) ? base + '?t=' + t : t;

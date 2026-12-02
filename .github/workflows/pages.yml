@@ -24,6 +24,8 @@ jobs:
           node-version: 24
       - name: Pruebas (no se publica si fallan)
         run: npm test && npm run check
+      - name: Páginas de cada empresa (clientes.txt → site/<cliente>/)
+        run: node dev/build-clients.mjs
       - name: Versión del service worker = commit
         run: sed -i "s/const VERSION = 'bdg-v1'/const VERSION = 'bdg-${GITHUB_SHA::8}'/" site/sw.js
       - uses: actions/configure-pages@v5

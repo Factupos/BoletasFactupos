@@ -33,7 +33,18 @@ function bdgProp_(name) {
   return v === null || v === undefined ? '' : String(v);
 }
 
+/**
+ * Cliente activo en esta ejecución (solo BoletaAPI con varios libros): { id, sheetId, key, ns }.
+ * null = libro principal (SPREADSHEET_ID + SECRET_KEY). En el libro (EnlacesLibro.gs) siempre es null.
+ */
+function bdgClient_() { return bdgClient_.v || null; }
+
 function bdgSecret_() {
+  var c = bdgClient_();
+  if (c) {                                 // cliente: SOLO su propia clave, nunca la del libro principal
+    if (!c.key) throw new Error('Cliente sin clave');
+    return c.key;
+  }
   var k = bdgProp_('SECRET_KEY') || (typeof SECRET_KEY !== 'undefined' ? SECRET_KEY : '');
   if (!k) throw new Error('SECRET_KEY no configurada');
   return k;

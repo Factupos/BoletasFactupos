@@ -26,7 +26,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return; // API, fuentes, imágenes externas: red directa
   const isPage = req.mode === 'navigate';
-  const key = isPage ? 'index.html' : req;
+  const key = isPage ? url.origin + url.pathname : req;   // una copia por página: raíz o /<cliente>/
   e.respondWith(caches.open(VERSION).then(async (cache) => {
     const net = fetch(req, { cache: 'no-cache' }).then((res) => {
       if (res.ok && res.type === 'basic') cache.put(key, res.clone());

@@ -169,5 +169,6 @@ export function applyTheme(raw) {
   if (meta) meta.content = t.bg[0];
   loadThemeFont(id);
   decorate(id);
-  try { localStorage.setItem('bdg.theme', id); } catch { /* sin almacenamiento */ }
+  const client = (window.__bdg && window.__bdg.client) || '';
+  try { localStorage.setItem('bdg.theme' + (client ? '.' + client : ''), id); } catch { /* sin almacenamiento */ }
 }

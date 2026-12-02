@@ -4,6 +4,7 @@
  *  - /api ejecuta el código REAL de apps-script/src sobre el libro de prueba (dev/fixtures.mjs).
  *  - /assets/config.js se reemplaza para apuntar a /api local.
  *  - /fixtures (con CORS) y /fixtures-nocors (sin CORS: fuerza el proxy de imágenes).
+ *  - /demo/ = página de una segunda empresa ficticia (otro libro y otra clave) · /<cliente>/ de clientes.txt.
  *  Opcional: DELAY=1500 npm run dev   (simula la latencia de Apps Script)
  */
 import http from 'node:http';
@@ -12,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGas } from './gas-runtime.mjs';
 import { book, TEST_SECRET } from './fixtures.mjs';
+import { clientPage, parseClients, LIST } from './build-clients.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SITE = path.join(here, '..', 'site');
@@ -27,8 +29,15 @@ for (const f of ['logo.png', 'hero.png', 'poster.png']) {
   fetchMap[`${BASE}/fixtures-nocors/${f}`] = { type: 'image/png', file: path.join(FIX, f) };
 }
 const sheets = book(BASE);
-const props = { SECRET_KEY: TEST_SECRET, BDG_PAGES_URL: `${BASE}/` };
-const gas = createGas({ sheets, props, fetchMap });
+// Segunda empresa ficticia: otro libro, otra clave, otro tema (prueba de varias empresas en una sola API)
+const DEMO_ID = '1_libro_demo_solo_local_xxxxxxx', DEMO_KEY = 'clave-demo-solo-local';
+const demoBook = book(BASE);
+demoBook.Configuracion[1][1] = 'Rifas Demo';
+demoBook.Notificaciones[6][1] = 4;
+const props = { SECRET_KEY: TEST_SECRET, BDG_PAGES_URL: `${BASE}/`, CLIENTE_demo: `${DEMO_ID}|${DEMO_KEY}` };
+const gas = createGas({ sheets, books: { [DEMO_ID]: demoBook }, props, fetchMap });
+const pageClients = () => new Set(['demo', ...(fs.existsSync(LIST) ? parseClients(fs.readFileSync(LIST, 'utf8')) : [])]);
+const devCsp = (html) => String(html).replace("connect-src 'self' https:", `connect-src 'self' https: ${BASE}`);
 gas.ctx.BDG_CFG.DEV_LOCALHOST = true;
 
 function devConfig() {
@@ -50,7 +59,9 @@ function devIndex() {
     ['Sin parámetros', ''],
     ['AppSheet ?k=&CD= (0027)', `?k=${gas.ctx.bdgHmacHex_(TEST_SECRET, '0027')}&CD=777`],
     ['AppSheet con Token H distinto (anulada)', `?k=${gas.ctx.bdgHmacHex_(TEST_SECRET, '0027')}&CD=778`],
-    ['Heredado ?n=&cd= (desactivado)', '?n=1&cd=123']
+    ['Heredado ?n=&cd= (desactivado)', '?n=1&cd=123'],
+    ['Empresa "demo" (otro libro y clave) · 0027', `demo/?k=${gas.ctx.bdgHmacHex_(DEMO_KEY, '0027')}&CD=777`],
+    ['Empresa "demo" con el enlace del libro principal (debe fallar)', `demo/?k=${gas.ctx.bdgHmacHex_(TEST_SECRET, '0027')}&CD=777`]
   ];
   const themes = ['Neón 2099', 'Imperio Dorado', 'Carnaval Pop', 'Aurora Boreal', 'Fuego Volcánico', 'Titanio Cromado'];
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BoletasDG · dev</title>
@@ -74,7 +85,7 @@ const server = http.createServer(async (req, res) => {
       const out = gas.ctx.bdgHandleApi({ parameter: Object.fromEntries(url.searchParams) });
       return send(200, out.content, 'application/json', { 'Access-Control-Allow-Origin': '*' });
     }
-    if (url.pathname === '/dev') return send(200, devIndex(), 'text/html; charset=utf-8');
+    if (url.pathname === '/dev') { gas.newExecution(); return send(200, devIndex(), 'text/html; charset=utf-8'); }   // enlaces del libro principal
     if (url.pathname === '/dev/theme') { sheets.Notificaciones[6][1] = Number(url.searchParams.get('n')); gas.ctx.bdgLimpiarCache(); return send(302, '', 'text/plain', { Location: '/dev' }); }
     if (url.pathname === '/dev/abonar') {   // suma $5.000 a los abonos de la 0027 (probar la actualización en vivo)
       const row = sheets.Numero_De_Rifas.find((r) => String(r[0]).replace(/^0+/, '') === '27');
@@ -95,12 +106,14 @@ const server = http.createServer(async (req, res) => {
       if (!fs.existsSync(file)) return send(404, 'no', 'text/plain');
       return send(200, fs.readFileSync(file), TYPES[path.extname(file)] || 'application/octet-stream', fx[1] === 'fixtures' ? { 'Access-Control-Allow-Origin': '*' } : {});
     }
+    const cli = /^\/([a-z0-9-]+)\/(?:index\.html)?$/.exec(url.pathname);
+    if (cli && pageClients().has(cli[1])) return send(200, devCsp(clientPage(fs.readFileSync(path.join(SITE, 'index.html'), 'utf8'), cli[1])), TYPES['.html']);
     let file = path.normalize(path.join(SITE, decodeURIComponent(url.pathname)));
     if (!file.startsWith(SITE)) return send(403, 'no', 'text/plain');
     if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
     if (!fs.existsSync(file)) return send(404, 'No encontrado', 'text/plain');
     let body = fs.readFileSync(file);
-    if (file.endsWith('index.html')) body = String(body).replace("connect-src 'self' https:", `connect-src 'self' https: ${BASE}`);
+    if (file.endsWith('index.html')) body = devCsp(body);
     return send(200, body, TYPES[path.extname(file)] || 'application/octet-stream');
   } catch (e) {
     console.error(e);

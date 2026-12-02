@@ -1,10 +1,10 @@
 {
-  "name": "boletatoyoclasicos",
+  "name": "boletasfactupos",
   "private": true,
   "type": "module",
-  "description": "Boleta pública en GitHub Pages + API JSON en Apps Script",
+  "description": "Boletas de varias empresas: GitHub Pages + una sola API JSON en Apps Script",
   "scripts": {
-    "test": "node --test tests/api.test.mjs tests/bundles.test.mjs tests/model.test.mjs",
+    "test": "node --test tests/api.test.mjs tests/bundles.test.mjs tests/model.test.mjs tests/clients.test.mjs",
     "dev": "node dev/make-images.mjs && node dev/server.mjs",
     "check": "node --check site/assets/boot.js && node --check site/assets/config.js && node --check site/sw.js && node dev/build-gas.mjs --check",
     "build:gas": "node dev/build-gas.mjs"

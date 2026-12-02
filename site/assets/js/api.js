@@ -7,10 +7,12 @@ const boot = window.__bdg || {};
 const CACHE_PREFIX = 'bdg:v1:';
 const CACHE_MAX_AGE = 7 * 24 * 3600 * 1000;   // última versión conocida: se pinta al instante y se refresca en vivo
 const store = (() => { try { return window.localStorage; } catch { return null; } })();
+const client = boot.client || '';                                   // empresa de esta página ('' = libro principal)
+const CACHE_KEY = CACHE_PREFIX + (client ? client + '|' : '') + (boot.query || '');
 
 function apiUrl(params) {
   const sep = cfg.API_URL.includes('?') ? '&' : '?';
-  return cfg.API_URL + sep + new URLSearchParams({ api: '1', ...params }).toString();
+  return cfg.API_URL + sep + new URLSearchParams({ api: '1', ...(client ? { cliente: client } : {}), ...params }).toString();
 }
 
 async function getJson(url, timeout = cfg.API_TIMEOUT_MS || 20000) {
@@ -27,7 +29,7 @@ async function getJson(url, timeout = cfg.API_TIMEOUT_MS || 20000) {
 export function cached() {
   if (!boot.query || !store) return null;
   try {
-    const raw = store.getItem(CACHE_PREFIX + boot.query);
+    const raw = store.getItem(CACHE_KEY);
     if (!raw) return null;
     const { at, data } = JSON.parse(raw);
     return Date.now() - at < CACHE_MAX_AGE ? data : null;
@@ -38,11 +40,11 @@ export function cached() {
 function remember(data) {
   if (!data || !data.status || !store) return;
   try {
-    if (data.status === 'ok') store.setItem(CACHE_PREFIX + boot.query, JSON.stringify({ at: Date.now(), data }));
-    else if (data.status !== 'error') store.removeItem(CACHE_PREFIX + boot.query);
+    if (data.status === 'ok') store.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), data }));
+    else if (data.status !== 'error') store.removeItem(CACHE_KEY);
     for (let i = store.length - 1; i >= 0; i--) {
       const key = store.key(i);
-      if (!key || !key.startsWith(CACHE_PREFIX) || key === CACHE_PREFIX + boot.query) continue;
+      if (!key || !key.startsWith(CACHE_PREFIX) || key === CACHE_KEY) continue;
       try { if (Date.now() - JSON.parse(store.getItem(key)).at > CACHE_MAX_AGE) store.removeItem(key); } catch { store.removeItem(key); }
     }
   } catch { /* lleno o bloqueado */ }

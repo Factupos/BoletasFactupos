@@ -36,7 +36,18 @@ function bdgProp_(name) {
   return v === null || v === undefined ? '' : String(v);
 }
 
+/**
+ * Cliente activo en esta ejecución (solo BoletaAPI con varios libros): { id, sheetId, key, ns }.
+ * null = libro principal (SPREADSHEET_ID + SECRET_KEY). En el libro (EnlacesLibro.gs) siempre es null.
+ */
+function bdgClient_() { return bdgClient_.v || null; }
+
 function bdgSecret_() {
+  var c = bdgClient_();
+  if (c) {                                 // cliente: SOLO su propia clave, nunca la del libro principal
+    if (!c.key) throw new Error('Cliente sin clave');
+    return c.key;
+  }
   var k = bdgProp_('SECRET_KEY') || (typeof SECRET_KEY !== 'undefined' ? SECRET_KEY : '');
   if (!k) throw new Error('SECRET_KEY no configurada');
   return k;
@@ -248,6 +259,8 @@ function BOLETA_ENLACE(numero, vence, codigo) {
   var base = bdgProp_('BDG_PAGES_URL') || BDG_CFG.PAGES_URL;
   if (!base) return 'Configura BDG_PAGES_URL';
   base = base.replace(/[?#].*$/, '');
+  var cli = bdgClient_();                  // BoletaAPI con varios clientes: página de ese cliente (…/cliente/)
+  if (cli) base = base.replace(/\/?$/, '/') + cli.id + '/';
   return bdgMap3_(numero, vence, codigo, function (n, f, c) {
     var t = bdgTokenFor_(n, f, c);
     return /^[A-Za-z0-9_-]{27}$/.test(t) ? base + '?t=' + t : t;

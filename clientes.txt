@@ -1,0 +1,4 @@
+# Empresas con página propia: https://factupos.github.io/BoletasFactupos/<nombre>/
+# Un nombre por línea (minúsculas, números y guiones). Debe coincidir con la propiedad
+# CLIENTE_<nombre> de BoletaAPI. Cambiar un nombre ya usado rompe los enlaces enviados.
+toyoclasicos

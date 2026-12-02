@@ -7,15 +7,19 @@
 (function (w, d) {
   'use strict';
   var cfg = w.BDG_CONFIG || {};
+  // Empresa de esta página (/BoletasFactupos/<cliente>/): la escribe el generador en <meta name="bdg-client">.
+  var cm = d.querySelector('meta[name="bdg-client"]');
+  var client = cm && /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/.test(cm.content) ? cm.content : '';
   var LINK_KEYS = ['t', 'k', 'code', 'fe', 'FE', 'exp', 'v', 'cd', 'CD', 'Cd', 'n', 'boleta', 'numeroDeBoleta'];
   var q = new URLSearchParams(location.search), p = new URLSearchParams(), has = false;
   for (var i = 0; i < LINK_KEYS.length; i++) {
     var v = q.get(LINK_KEYS[i]);
     if (v) { p.set(LINK_KEYS[i], v.slice(0, 300)); has = true; }
   }
-  w.__bdg = { query: has ? p.toString() : '' };
+  w.__bdg = { query: has ? p.toString() : '', client: client };
 
   if (has && cfg.API_URL) {
+    if (client) p.set('cliente', client);   // no 'c': Apps Script lo rechaza (400)
     p.set('api', '1');
     var url = cfg.API_URL + (cfg.API_URL.indexOf('?') > -1 ? '&' : '?') + p.toString();
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -28,7 +32,7 @@
   }
 
   try {
-    var th = localStorage.getItem('bdg.theme');
+    var th = localStorage.getItem('bdg.theme' + (client ? '.' + client : ''));
     if (th && /^[a-z]{3,12}$/.test(th)) d.documentElement.setAttribute('data-theme', th);
   } catch (e) { /* almacenamiento no disponible */ }
 

@@ -66,14 +66,19 @@ function makeSheet(name, grid) {
 /**
  * @param {object} o
  * @param {object} o.sheets  { nombre: matriz 2D (fila 1 = fila 1 de la hoja) }
+ * @param {object} [o.books] { ID_DEL_LIBRO: sheets } libros adicionales para openById (varios clientes)
  * @param {object} o.props   Script Properties
  * @param {Date|string} [o.now]  fecha/hora simulada
  * @param {object} [o.fetchMap] url → { type, file } para UrlFetchApp
  */
-export function createGas({ sheets = {}, props = {}, now = null, fetchMap = {}, globals = {}, files = API_FILES } = {}) {
+export function createGas({ sheets = {}, books = {}, props = {}, now = null, fetchMap = {}, globals = {}, files = API_FILES } = {}) {
   const stats = { openById: 0, getRange: 0 };
   const sheetObjs = Object.fromEntries(Object.entries(sheets).map(([k, v]) => [k, makeSheet(k, v)]));
   const ss = { getSheetByName: (n) => sheetObjs[n] || null };
+  const extra = Object.fromEntries(Object.entries(books).map(([id, b]) => {
+    const objs = Object.fromEntries(Object.entries(b).map(([k, v]) => [k, makeSheet(k, v)]));
+    return [id, { getSheetByName: (n) => objs[n] || null }];
+  }));
   const cacheStore = new Map();
   const RealDate = Date;
   const fixed = now ? new RealDate(now).getTime() : null;
@@ -94,7 +99,13 @@ export function createGas({ sheets = {}, props = {}, now = null, fetchMap = {}, 
     console,
     Logger: { log: () => {} },
     SpreadsheetApp: {
-      openById: () => { stats.openById++; return ss; },
+      openById: (id) => {
+        stats.openById++;
+        stats.lastOpened = id;
+        if (extra[id]) return extra[id];
+        if (Object.keys(extra).length && id !== props.SPREADSHEET_ID) throw new Error('Sin acceso al libro ' + id);
+        return ss;
+      },
       getActiveSpreadsheet: () => ss
     },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null), getProperties: () => ({ ...props }) }) },
@@ -144,7 +155,7 @@ export function createGas({ sheets = {}, props = {}, now = null, fetchMap = {}, 
     },
     /** Reinicia las memorias por ejecución (cada petición real es un proceso nuevo). */
     newExecution() {
-      for (const f of ['bdgSs_', 'bdgConfig_', 'bdgCache_', 'bdgProp_']) {
+      for (const f of ['bdgSs_', 'bdgConfig_', 'bdgCache_', 'bdgProp_', 'bdgClient_']) {
         if (!ctx[f]) continue;
         delete ctx[f].v; delete ctx[f].c;
       }
