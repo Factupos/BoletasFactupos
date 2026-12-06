@@ -236,7 +236,8 @@ export async function alta(ent, op) {
   if (!v.ok) falla(v.msg);
   ok(ent, 'nombre válido: ' + v.url);
   comprobarArbol(ent);
-  if (ent.porSubir()) falla('Este equipo tiene commits sin publicar: use primero «Actualizar todas» (el alta solo publica clientes.txt).');
+  // Commits sin subir: se suben con el alta, salvo que cambien la API (eso es «Actualizar todas», que también publica BoletaAPI).
+  if (ent.porSubir() && ent.tocados('@{u}').some((f) => /^apps-script\//.test(f))) falla('Este equipo tiene cambios de BoletaAPI sin publicar: use primero «Actualizar todas».');
   pruebasLocales(ent, false);
 
   fase(ent, 'BoletaAPI');

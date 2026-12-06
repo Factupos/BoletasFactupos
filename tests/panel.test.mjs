@@ -225,7 +225,8 @@ test('alta real: commit solo de clientes.txt, push, pruebas, valor para AppSheet
 
 test('alta se detiene: nombre malo, commits sin publicar, libro distinto al del ensayo, API sin la propiedad', async () => {
   await assert.rejects(D.alta(entorno({}), { nombre: 'Mala' }), /minúsculas/);
-  await assert.rejects(D.alta(entorno({ porSubir: 1 }), { nombre: 'nueva' }), /Actualizar todas/);
+  const conApi = entorno({ porSubir: 1 }); conApi.tocados = () => ['apps-script/src/Api.gs'];
+  await assert.rejects(D.alta(conApi, { nombre: 'nueva' }), /Actualizar todas/);
   const ent = entorno({ sondas: [{ status: 'invalid', brand: { company: 'OTRA' } }] });
   await assert.rejects(D.alta(ent, { nombre: 'nueva', negocio: 'NUEVA SAS', esperar: 0 }), /ya no es el del ensayo/);
   assert.equal(ent.ev.clientes, 'toyo\nquerendona\n'); assert.equal(ent.ev.push, 0);
