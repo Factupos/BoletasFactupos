@@ -253,7 +253,7 @@ export async function alta(ent, op) {
     while (s.estado !== 'lista' && s.estado !== 'pausada') {
       if (s.estado !== ultimo) {
         ent.log(s.estado === 'sin-libro' ? '  … la propiedad ya está, pero BoletaAPI no puede abrir el libro: compártalo con ' + L.CUENTA_API + '@gmail.com (Lector).'
-          : s.estado === 'sin-propiedad' ? '  … esperando la propiedad ' + v.propiedad + ' (se revisa cada 10 s)' : '  … ' + s.texto);
+          : s.estado === 'sin-propiedad' ? '  … esperando ' + v.propiedad + ' con un valor válido: ID_DEL_LIBRO|CLAVE, sin espacios ni la dirección completa (se revisa cada 10 s)' : '  … ' + s.texto);
         ultimo = s.estado;
       }
       if (Date.now() >= limite) falla('BoletaAPI aún no reconoce «' + v.nombre + '». Cuando termine los pasos, repita: sigue desde aquí.');

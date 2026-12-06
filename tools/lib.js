@@ -67,7 +67,7 @@ export function clasificarSonda(r) {
   const tema = marca ? String(marca.theme || '').slice(0, 30) : '';
   if (r.status === 'paused' && marca) return { estado: 'pausada', negocio, tema, texto: 'Configurada, pero pausada (Notificaciones!AQ2).' };
   if (marca) return { estado: 'lista', negocio, tema, texto: 'Lista: la API lee su libro.' };
-  if (r.status === 'invalid') return { estado: 'sin-propiedad', texto: 'Falta la propiedad CLIENTE_<nombre> en BoletaAPI (o está mal escrita).' };
+  if (r.status === 'invalid') return { estado: 'sin-propiedad', texto: 'BoletaAPI no tiene CLIENTE_<nombre>, o su valor no es ID_DEL_LIBRO|CLAVE.' };
   if (r.status === 'error') return { estado: 'sin-libro', texto: 'La propiedad existe, pero BoletaAPI no puede abrir el libro (compártalo con ' + CUENTA_API + ').' };
   return { estado: 'sin-respuesta', texto: 'Respuesta inesperada de la API.' };
 }
