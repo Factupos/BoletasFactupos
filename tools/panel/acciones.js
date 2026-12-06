@@ -30,9 +30,10 @@ export function argumentos(clientesTxt, pedido) {
     titulo += ': ' + v.nombre;
     if (simular) args.push('--simular');
     else if (!v.existe) {
+      // Un solo paso: espera hasta 10 min a que usted guarde CLIENTE_<nombre> y termina solo.
       const negocio = texto(p.negocio);
-      if (!NEGOCIO_RE.test(negocio)) throw new Error('Primero haga el ensayo: debe mostrar el nombre del negocio.');
-      args.push('--negocio=' + negocio, '--esperar=0');
+      if (negocio && !NEGOCIO_RE.test(negocio)) throw new Error('Nombre del negocio no válido.');
+      args.push(...(negocio ? ['--negocio=' + negocio] : []), '--esperar=600');
     }
   } else if (p.accion === 'revertir') {
     const version = texto(p.version);

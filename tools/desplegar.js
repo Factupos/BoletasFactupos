@@ -243,22 +243,24 @@ export async function alta(ent, op) {
   let s = await ent.sonda(v.nombre);
   if (s.estado !== 'lista' && s.estado !== 'pausada') {
     const c = ent.config();
-    ent.log('  Haga esto (el panel no ve ni guarda el ID ni la clave):');
-    ent.log('   1. Comparta el libro de la empresa con ' + L.CUENTA_API + ' como Lector.');
-    ent.log('   2. BoletaAPI → Configuración del proyecto → Propiedades de la secuencia de comandos → Añadir:');
-    ent.log('      nombre ' + v.propiedad + '   valor  ID_DEL_LIBRO|SECRET_KEY_DE_ESE_LIBRO');
+    ent.log('  Falta un paso suyo: en BoletaAPI añada la propiedad ' + v.propiedad + ' con el valor ID_DEL_LIBRO|CLAVE y pulse «Guardar».');
+    ent.log('  En cuanto la guarde, esto sigue solo.');
     if (c && c.scriptId) ent.log('◆ ajustes: https://script.google.com/home/projects/' + c.scriptId + '/settings');
     ent.log('◆ propiedad: ' + v.propiedad);
     const limite = Date.now() + 1000 * (op.esperar === undefined ? 600 : Number(op.esperar));
     let ultimo = '';
     while (s.estado !== 'lista' && s.estado !== 'pausada') {
-      if (s.texto !== ultimo) { ent.log('  … ' + s.texto); ultimo = s.texto; }
+      if (s.estado !== ultimo) {
+        ent.log(s.estado === 'sin-libro' ? '  … la propiedad ya está, pero BoletaAPI no puede abrir el libro: compártalo con ' + L.CUENTA_API + '@gmail.com (Lector).'
+          : s.estado === 'sin-propiedad' ? '  … esperando la propiedad ' + v.propiedad + ' (se revisa cada 10 s)' : '  … ' + s.texto);
+        ultimo = s.estado;
+      }
       if (Date.now() >= limite) falla('BoletaAPI aún no reconoce «' + v.nombre + '». Cuando termine los pasos, repita: sigue desde aquí.');
       await ent.esperar(10000);
       s = await ent.sonda(v.nombre);
     }
   }
-  ok(ent, 'BoletaAPI lee el libro: «' + s.negocio + '»' + (s.tema ? ' (tema ' + s.tema + ')' : '') + (s.estado === 'pausada' ? ' · está pausada (AQ2)' : ''));
+  ok(ent, 'BoletaAPI ya lee el libro de «' + s.negocio + '»' + (s.tema ? ' (tema ' + s.tema + ')' : '') + (s.estado === 'pausada' ? ' · está pausada (AQ2)' : ''));
   ent.log('◆ negocio: ' + s.negocio);
   if (!simular && op.negocio !== undefined && op.negocio !== s.negocio) falla('El libro ya no es el del ensayo («' + op.negocio + '» → «' + s.negocio + '»). Repita el ensayo.');
 
@@ -377,9 +379,8 @@ async function menu(ent) {
       await publicar(ent, { reemplazar: await reemplazoAceptado(ent, si) });
     } else if (o === '2') {
       const nombre = (await rl.question('Nombre (minúsculas, números y guiones), p. ej. toyoclasicos2: ')).trim();
-      const r = await alta(ent, { nombre, simular: true });
-      if (r.yaEstaba || !(await si('\n¿Es «' + r.negocio + '» la empresa correcta? ¿Publicar?'))) return;
-      await alta(ent, { nombre, negocio: r.negocio, esperar: 0 });
+      if (!(await si('¿Dar de alta «' + nombre + '»?'))) return;
+      await alta(ent, { nombre });
     } else if (o === '3') await estadoConsola(ent);
     else if (o === '4') {
       const version = (await rl.question('Versión a la que volver (número): ')).trim();

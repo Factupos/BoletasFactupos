@@ -72,17 +72,15 @@ export function guion(args, est) {
     const nombre = (args.find((a) => a.startsWith('--nombre=')) || '').slice(9);
     add(300, '» Comprobaciones'); add(400, '  ✔ nombre válido: ' + PAGINAS + nombre + '/'); add(500, '  ✔ sin cambios pendientes y al día con GitHub'); add(1200, '  ✔ npm run test en verde');
     add(300, '» BoletaAPI');
-    if (sim) {
-      add(300, '  Haga esto (el panel no ve ni guarda el ID ni la clave):');
-      add(100, '   1. Comparta el libro de la empresa con perezrifas8 como Lector.');
-      add(100, '   2. BoletaAPI → Configuración del proyecto → Propiedades de la secuencia de comandos → Añadir:');
-      add(100, '      nombre CLIENTE_' + nombre + '   valor  ID_DEL_LIBRO|SECRET_KEY_DE_ESE_LIBRO');
+    const espera = !args.some((a) => a.startsWith('--negocio='));
+    if (espera) {
+      add(300, '  Falta un paso suyo: en BoletaAPI añada la propiedad CLIENTE_' + nombre + ' con el valor ID_DEL_LIBRO|CLAVE y pulse «Guardar».');
+      add(100, '  En cuanto la guarde, esto sigue solo.');
       add(100, '◆ ajustes: https://script.google.com/home');
       add(100, '◆ propiedad: CLIENTE_' + nombre);
-      add(400, '  … Falta la propiedad CLIENTE_<nombre> en BoletaAPI (o está mal escrita).');
-      add(4000, '  … La propiedad existe, pero BoletaAPI no puede abrir el libro (compártalo con perezrifas8).');
+      add(400, '  … esperando la propiedad CLIENTE_' + nombre + ' (se revisa cada 10 s)');
     }
-    add(sim ? 3000 : 600, '  ✔ BoletaAPI lee el libro: «EMPRESA DE MUESTRA» (tema neon)');
+    add(espera ? 5000 : 600, '  ✔ BoletaAPI ya lee el libro de «EMPRESA DE MUESTRA» (tema neon)');
     add(100, '◆ negocio: EMPRESA DE MUESTRA');
     add(300, '» GitHub');
     if (sim) { add(300, '  [ensayo] se añadiría «' + nombre + '» a clientes.txt, commit «Alta de empresa ' + nombre + '», push y espera de pruebas'); add(200, '» Listo'); add(200, '✔ Ensayo correcto. Confirme que «EMPRESA DE MUESTRA» es la empresa y publique.'); return { lineas: L, codigo: 0 }; }

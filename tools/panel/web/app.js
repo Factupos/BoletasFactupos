@@ -182,12 +182,11 @@
     const cont = $('tr-datos');
     const viejo = cont.querySelector('[data-dato="' + clave2 + '"]');
     let d;
-    if (clave2 === 'propiedad') d = el('div', { clase: 'dato', 'data-dato': clave2 }, el('span', { clase: 'et', texto: 'Nombre de la propiedad:' }), el('code', { texto: valor }),
-      el('button', { type: 'button', texto: 'Copiar', onclick: () => copiar(valor) }), el('span', { clase: 'et', texto: 'Valor: ID_DEL_LIBRO|SECRET_KEY (lo escribe usted, no aquí)' }));
+    if (clave2 === 'propiedad') d = el('div', { clase: 'dato', 'data-dato': clave2 }, el('span', { clase: 'et', texto: 'En BoletaAPI añada la propiedad' }), el('code', { texto: valor }),
+      el('button', { type: 'button', texto: 'Copiar', onclick: () => copiar(valor) }), el('span', { clase: 'et', texto: 'con el valor ID_DEL_LIBRO|CLAVE y pulse Guardar. Esto sigue solo.' }));
     else if (clave2 === 'ajustes') d = el('div', { clase: 'dato', 'data-dato': clave2 }, el('span', { clase: 'et', texto: 'BoletaAPI:' }),
       el('a', { href: /^https:\/\/script\.google\.com\//.test(valor) ? valor : 'https://script.google.com/home', target: '_blank', rel: 'noopener noreferrer', texto: 'Abrir Configuración del proyecto' }));
-    else if (clave2 === 'negocio') d = el('div', { clase: 'dato', 'data-dato': clave2 }, el('span', { clase: 'et', texto: 'Libro encontrado:' }), el('code', { texto: valor }),
-      el('span', { clase: 'et', texto: '¿Es esta empresa?' }));
+    else if (clave2 === 'negocio') d = el('div', { clase: 'dato', 'data-dato': clave2 }, el('span', { clase: 'et', texto: 'Empresa conectada:' }), el('code', { texto: valor }));
     else if (clave2 === 'appsheet') d = el('div', { clase: 'dato', 'data-dato': clave2 }, el('span', { clase: 'et', texto: 'AppSheet · Script_Boleta =' }), el('code', { texto: valor }),
       el('button', { type: 'button', texto: 'Copiar', onclick: () => copiar(valor) }));
     else return;
@@ -240,6 +239,13 @@
 
   // ---------- Diálogos ----------
   let validarT = null;
+  const altaBoton = botonMantener('Mantener presionado para dar de alta', () => {
+    const nombre = $('alta-nombre').value.trim();
+    $('d-alta').close();
+    iniciar({ accion: 'alta', nombre });
+  });
+  altaBoton.id = 'alta-ensayo';
+  $('alta-botones').append(altaBoton);
   $('alta-nombre').addEventListener('input', () => {
     clearTimeout(validarT);
     $('alta-ensayo').disabled = true;
@@ -252,9 +258,6 @@
         $('alta-ensayo').disabled = !v.ok;
       } catch (e) { $('alta-msg').textContent = e.message; $('alta-msg').className = 'msg mal'; }
     }, 250);
-  });
-  $('d-alta').addEventListener('close', () => {
-    if ($('d-alta').returnValue === 'ensayo') iniciar({ accion: 'alta', nombre: $('alta-nombre').value.trim(), simular: true });
   });
   async function abrirHistorial() {
     const lista = $('hist-lista');
@@ -276,7 +279,7 @@
 
   // ---------- Botones ----------
   $('b-todas').addEventListener('click', () => iniciar({ accion: 'todas', simular: true }));
-  $('b-alta').addEventListener('click', () => { $('alta-nombre').value = ''; $('alta-msg').textContent = ''; $('alta-ensayo').disabled = true; $('d-alta').returnValue = ''; $('d-alta').showModal(); });
+  $('b-alta').addEventListener('click', () => { $('alta-nombre').value = ''; $('alta-msg').textContent = ''; $('alta-ensayo').disabled = true; $('d-alta').showModal(); $('alta-nombre').focus(); });
   $('b-historial').addEventListener('click', abrirHistorial);
   $('hist-cerrar').addEventListener('click', () => $('d-historial').close());
   $('b-traer').addEventListener('click', () => iniciar({ accion: 'traer' }));

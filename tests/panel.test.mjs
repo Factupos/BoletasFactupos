@@ -271,9 +271,10 @@ test('acciones: lista cerrada y argumentos fijos', () => {
   assert.deepEqual(A.argumentos(cl, { accion: 'todas', reemplazar: true }).args, ['publicar', '--reemplazar-archivos']);
   assert.equal(A.argumentos(cl, { accion: 'todas' }).produccion, true);
   assert.deepEqual(A.argumentos(cl, { accion: 'alta', nombre: 'nueva', simular: true }).args, ['alta', '--nombre=nueva', '--simular']);
-  assert.throws(() => A.argumentos(cl, { accion: 'alta', nombre: 'nueva' }), /ensayo/);
-  assert.deepEqual(A.argumentos(cl, { accion: 'alta', nombre: 'nueva', negocio: 'NUEVA SAS' }).args, ['alta', '--nombre=nueva', '--negocio=NUEVA SAS', '--esperar=0']);
-  assert.throws(() => A.argumentos(cl, { accion: 'alta', nombre: 'nueva', negocio: 'a\nb' }), /ensayo/);
+  assert.deepEqual(A.argumentos(cl, { accion: 'alta', nombre: 'nueva' }).args, ['alta', '--nombre=nueva', '--esperar=600'], 'un solo paso: espera la propiedad');
+  assert.equal(A.argumentos(cl, { accion: 'alta', nombre: 'nueva' }).produccion, true);
+  assert.deepEqual(A.argumentos(cl, { accion: 'alta', nombre: 'nueva', negocio: 'NUEVA SAS' }).args, ['alta', '--nombre=nueva', '--negocio=NUEVA SAS', '--esperar=600']);
+  assert.throws(() => A.argumentos(cl, { accion: 'alta', nombre: 'nueva', negocio: 'a\nb' }), /no válido/);
   assert.throws(() => A.argumentos(cl, { accion: 'alta', nombre: '--simular' }), /minúsculas|guiones/);
   assert.deepEqual(A.argumentos(cl, { accion: 'revertir', version: '12' }).args, ['revertir', '--version=12']);
   assert.throws(() => A.argumentos(cl, { accion: 'revertir', version: '12 --x' }), /Versión/);

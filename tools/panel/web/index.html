@@ -49,11 +49,11 @@
 <dialog id="d-alta">
   <form method="dialog" class="dialogo">
     <h2>Nueva empresa</h2>
-    <p class="tenue">Solo el nombre. El ID del libro y la clave los escribe usted en BoletaAPI; este panel nunca los ve.</p>
+    <p class="tenue">Escriba el nombre y confirme. Después solo tiene que guardar la propiedad <b>CLIENTE_&lt;nombre&gt;</b> en BoletaAPI: el panel lo detecta y termina solo.</p>
     <label for="alta-nombre">Nombre (minúsculas, números y guiones)</label>
     <input id="alta-nombre" autocomplete="off" spellcheck="false" maxlength="32" placeholder="p. ej. toyoclasicos2">
     <p id="alta-msg" class="msg"></p>
-    <div class="botones"><button value="cancelar">Cancelar</button><button id="alta-ensayo" class="primario" value="ensayo" disabled>Hacer el ensayo</button></div>
+    <div class="botones" id="alta-botones"><button value="cancelar">Cancelar</button></div>
   </form>
 </dialog>
 
