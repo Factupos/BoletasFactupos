@@ -109,7 +109,8 @@ export function permisosCambiados(publicado, nuevo) {
   return s(publicado) !== s(nuevo);
 }
 /** Archivos del editor que el primer «clasp push» reemplazaría (todo lo que no sea BoletaAPI.gs / appsscript.json). */
-export const archivosReemplazados = (editor) => Object.keys(editor).filter((f) => !ARCHIVOS_API.includes(f.replace(/\.js$/, '.gs'))).sort();
+export const archivosReemplazados = (editor) => Object.keys(editor)
+  .filter((f) => !ARCHIVOS_API.some((a) => a.toLowerCase() === f.replace(/\.js$/, '.gs').toLowerCase())).sort();   // BoletaApi = BoletaAPI
 /** Cambios sin guardar que importan (el traspaso de Claude y los .md no se publican). */
 export const cambiosQueImportan = (porcelana) => String(porcelana).split('\n').map((l) => l.slice(3).trim()).filter(Boolean)
   .filter((f) => !/^"?\.claude\//.test(f) && !/\.md"?$/i.test(f));

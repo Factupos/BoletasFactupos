@@ -67,6 +67,7 @@ test('mismoCodigo ignora el nombre del archivo y los finales de línea; detecta 
   assert.equal(L.permisosCambiados({ 'appsscript.json': otro }, dist), true);
   assert.deepEqual(L.archivosReemplazados({ 'Código.js': '', 'appsscript.json': '' }), ['Código.js']);
   assert.deepEqual(L.archivosReemplazados({ 'BoletaAPI.js': '', 'appsscript.json': '' }), []);
+  assert.deepEqual(L.archivosReemplazados({ 'BoletaApi.js': '', 'appsscript.json': '' }), [], 'así se llama hoy en el editor');
 });
 
 test('cambios que bloquean: se ignoran .claude/ y los .md', () => {
