@@ -126,6 +126,18 @@ function clasp(dir, params, perfil) {
     : execFileSync('clasp', args, opts);
   return filtrar(out);
 }
+/** Este equipo no tiene autor de git configurado: se usa el del último commit (sin tocar la configuración). */
+export function identidadDe(configurado, ultimo) {
+  if (configurado) return [];
+  const [nombre, correo] = String(ultimo).split('\n');
+  if (!nombre || !/^[^\s@]+@[^\s@]+$/.test(correo || '')) throw new Error('git no tiene autor configurado en este equipo: git config --global user.name / user.email');
+  return ['-c', 'user.name=' + nombre.trim(), '-c', 'user.email=' + correo.trim()];
+}
+function identidad() {
+  let correo = '';
+  try { correo = git(['config', 'user.email']); } catch (e) { /* sin configurar */ }
+  return identidadDe(correo, correo ? '' : git(['log', '-1', '--format=%an%n%ae']));
+}
 function leerJson(f, def) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return def; } }
 function carpeta(nombre, scriptId) {
   const dir = path.join(LOTE, nombre);
@@ -162,7 +174,7 @@ export function entornoReal() {
     tocados: (desde) => git(['diff', '--name-only', desde + '..HEAD']).split('\n').filter(Boolean),
     pull: () => git(['pull', '--ff-only', '-q']),
     push: () => git(['push', '-q', 'origin', 'HEAD']),
-    commitClientes: (mensaje) => git(['commit', '-q', '-m', mensaje, '--', 'clientes.txt']),
+    commitClientes: (mensaje) => git(identidad().concat(['commit', '-q', '-m', mensaje, '--', 'clientes.txt'])),
     leerClientes: () => fs.readFileSync(CLIENTES, 'utf8'),
     escribirClientes: (t) => fs.writeFileSync(CLIENTES, t),
     npm: (script) => {

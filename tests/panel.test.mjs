@@ -70,6 +70,12 @@ test('mismoCodigo ignora el nombre del archivo y los finales de línea; detecta 
   assert.deepEqual(L.archivosReemplazados({ 'BoletaApi.js': '', 'appsscript.json': '' }), [], 'así se llama hoy en el editor');
 });
 
+test('identidad de git: la configurada, o la del último commit', () => {
+  assert.deepEqual(L.identidadDe('a@b.co', ''), []);
+  assert.deepEqual(L.identidadDe('', 'yensramos\nyensramos@gmail.com'), ['-c', 'user.name=yensramos', '-c', 'user.email=yensramos@gmail.com']);
+  assert.throws(() => L.identidadDe('', 'x\nno-es-correo'), /autor/);
+});
+
 test('cambios que bloquean: se ignoran .claude/ y los .md', () => {
   assert.deepEqual(L.cambiosQueImportan(' M .claude/handoff.md\n M docs/PANEL.md\n M site/index.html\n?? tools/x.js\n'), ['site/index.html', 'tools/x.js']);
 });
