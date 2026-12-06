@@ -166,7 +166,11 @@ export function entornoReal() {
     leerClientes: () => fs.readFileSync(CLIENTES, 'utf8'),
     escribirClientes: (t) => fs.writeFileSync(CLIENTES, t),
     npm: (script) => {
-      const r = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', script], { cwd: ROOT, encoding: 'utf8', shell: process.platform === 'win32' });
+      if (!/^(test|check)$/.test(script)) throw new Error('script no permitido: ' + script);
+      // Windows: npm es un .cmd y necesita shell; se pasa UNA cadena fija (sin argumentos sueltos: sin aviso DEP0190).
+      const r = process.platform === 'win32'
+        ? spawnSync('npm run ' + script, { cwd: ROOT, encoding: 'utf8', shell: true })
+        : spawnSync('npm', ['run', script], { cwd: ROOT, encoding: 'utf8' });
       return { ok: r.status === 0, salida: filtrar((r.stdout || '') + (r.stderr || '')).split('\n').slice(-15).join('\n') };
     },
     // GitHub
