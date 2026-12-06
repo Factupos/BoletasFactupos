@@ -10,3 +10,6 @@ secretos/
 
 # Generado por dev/build-clients.mjs (en el workflow)
 /site/*/index.html
+
+# Centro de control: configuracion local, historial y registros (nunca a Git)
+_produccion/

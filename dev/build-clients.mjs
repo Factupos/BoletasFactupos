@@ -12,7 +12,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SITE = path.join(root, 'site');
 export const LIST = path.join(root, 'clientes.txt');
 export const CLIENT_RE = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/;   // igual que BDG_CLIENT_RE en Api.gs
-const RESERVED = new Set(['assets', 'dev', 'api', 'fixtures', 'fixtures-nocors', 'index', 'sw']);
+export const RESERVED = new Set(['assets', 'dev', 'api', 'fixtures', 'fixtures-nocors', 'index', 'sw']);
 
 /** Lee la lista (admite comentarios con #). Lanza error con la línea si un nombre no es válido o se repite. */
 export function parseClients(text) {

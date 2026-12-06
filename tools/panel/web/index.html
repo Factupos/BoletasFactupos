@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Boletas · Centro de control</title>
+<link rel="icon" href="icono.svg">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="barra">
+  <div class="marca"><img src="icono.svg" alt="" width="28" height="28"><h1>Boletas · Centro de control</h1><span id="demo" class="insignia demo" hidden>MODO PRÁCTICA</span></div>
+  <div class="acciones">
+    <button id="b-todas" class="primario">Actualizar todas</button>
+    <button id="b-alta">Nueva empresa</button>
+    <button id="b-historial">Historial</button>
+    <button id="b-traer" hidden>Traer cambios</button>
+    <button id="b-conectar" hidden>Conectar BoletaAPI</button>
+    <button id="b-refrescar" class="icono" title="Volver a consultar todo (R)" aria-label="Volver a consultar">⟳</button>
+  </div>
+</header>
+
+<main>
+  <p id="bloqueo" class="bloqueo" hidden></p>
+  <section class="resumen" aria-label="Resumen">
+    <article class="tarjeta" id="t-codigo"><h2>El código</h2><p class="valor">…</p><p class="detalle"></p></article>
+    <article class="tarjeta" id="t-pagina"><h2>Página</h2><p class="valor">…</p><p class="detalle"></p></article>
+    <article class="tarjeta" id="t-api"><h2>BoletaAPI</h2><p class="valor">…</p><p class="detalle"></p></article>
+  </section>
+  <h2 class="titulo-seccion">Empresas <span id="n-empresas" class="tenue"></span></h2>
+  <section id="empresas" class="empresas" aria-live="polite"></section>
+</main>
+
+<!-- Trabajo en curso -->
+<aside id="trabajo" class="trabajo" hidden aria-live="polite">
+  <div class="trabajo-cab">
+    <h2 id="tr-titulo"></h2>
+    <span id="tr-estado" class="insignia"></span>
+    <button id="tr-cerrar" class="icono" aria-label="Cerrar">✕</button>
+  </div>
+  <ol id="tr-fases" class="fases"></ol>
+  <div id="tr-datos" class="datos"></div>
+  <pre id="tr-log" class="log"></pre>
+  <div id="tr-pie" class="pie"></div>
+</aside>
+
+<!-- Nueva empresa -->
+<dialog id="d-alta">
+  <form method="dialog" class="dialogo">
+    <h2>Nueva empresa</h2>
+    <p class="tenue">Solo el nombre. El ID del libro y la clave los escribe usted en BoletaAPI; este panel nunca los ve.</p>
+    <label for="alta-nombre">Nombre (minúsculas, números y guiones)</label>
+    <input id="alta-nombre" autocomplete="off" spellcheck="false" maxlength="32" placeholder="p. ej. toyoclasicos2">
+    <p id="alta-msg" class="msg"></p>
+    <div class="botones"><button value="cancelar">Cancelar</button><button id="alta-ensayo" class="primario" value="ensayo" disabled>Hacer el ensayo</button></div>
+  </form>
+</dialog>
+
+<!-- Historial -->
+<dialog id="d-historial">
+  <div class="dialogo ancho">
+    <div class="trabajo-cab"><h2>Historial (publicado desde este equipo)</h2><button id="hist-cerrar" class="icono" aria-label="Cerrar">✕</button></div>
+    <p class="tenue">«Volver» cambia solo BoletaAPI (misma URL, todas las empresas). La página se corrige con un commit nuevo.</p>
+    <div id="hist-lista"></div>
+  </div>
+</dialog>
+
+<div id="aviso" class="aviso" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

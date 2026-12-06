@@ -1,36 +1,43 @@
-# Handoff BoletasDG — 2026-12-02
+# Handoff BoletasDG — 2026-12-06 18:31 (centro de control: PANEL-FACTUPOS.cmd + ALTA-EMPRESA.cmd)
 
 ## Objetivo
-Boleta pública en GitHub Pages (imagen compartible) + API JSON en Apps Script independiente BoletaAPI (cuenta perezrifas8). Base funcional EN PRODUCCIÓN; siguiente fase: diseño visual.
+Flujo de administración como VendedoresGit, adaptado a una sola página + una sola BoletaAPI. Plan aprobado (docs/PANEL.md) y construido; SIN commit.
 
 ## Hecho (verificado)
-- Producción: `https://factupos.github.io/Boletatoyoclasicos/` con API real (`site/assets/config.js` API_URL /exec) — commit 63df840; boleta 0000 TOYOCLASICOS carga (state=ok, imagen lista) en Chrome.
-- BoletaAPI publicada; `bdgVerificarInstalacion` OK (libro, hoja, enlace, status ok). API: CORS `*`, ~3,4 s en frío; imágenes imgur/iili.io con CORS (canvas sin proxy).
-- Manifiesto con scope `spreadsheets` (openById no admite readonly) + prueba de que BoletaAPI no escribe — f6ec7a2.
-- SW red-primero (antes servía config.js viejo tras publicar) — add34d9; en vivo `bdg-add34d9e` activo.
+- tools/lib.js (puras + entorno real), tools/desplegar.js (estado|publicar|alta|revertir|configurar|traer|menu), tools/panel/{servidor,acciones,estado,demo}.js + web/.
+- PANEL-FACTUPOS.cmd (puerto 4884; demo 4885) y ALTA-EMPRESA.cmd (menú). _produccion/ en .gitignore. dev/build-clients.mjs exporta RESERVED.
+- Estado de una empresa = GET público ?api=1&cliente=X sin token: invalid+brand = lista; invalid sin brand = falta CLIENTE_; error = no abre el libro (comprobado en producción: toyoclasicos y laquerendona «lista»).
+- `node tools/desplegar.js estado` real: página f559ecea al día; BoletaAPI «no conectada» (falta clasp).
+- Panel --demo revisado en Chrome: tarjetas, ensayo Actualizar todas, ensayo alta con negocio y botón mantener; sin errores de consola.
 
 ## Decisiones
-- BoletaAPI independiente (no toca la app actual) → riesgo cero en producción.
-- SW network-first con respaldo de caché a 3 s → todos ven la versión nueva tras cada deploy.
-- `npm test` con rutas explícitas → compatible con Node 22/24 del CI.
+- CLIENTE_<nombre> a mano → la clave nunca pasa por el panel.
+- Volver atrás = solo BoletaAPI (misma implementación, --versionNumber) → página se corrige con commit nuevo.
+- Orden Actualizar todas: GitHub (pruebas+Pages) antes de API → si fallan pruebas la API no se toca.
+- Alta bloquea si hay commits sin publicar → el alta solo publica clientes.txt.
+- Primer clasp push reemplaza Código.gs → exige --reemplazar-archivos (casilla en el panel).
+- Cambios en .claude/ y *.md no bloquean publicar.
 
 ## Pruebas
-- `npm test` → 27/27 pasaron. `npm run check` → OK.
-- CI GitHub Actions (build+deploy) → success en d1e836c, 63df840, add34d9.
-- Compartir nativo en celular (WhatsApp con texto): NO probado por Claude (lo prueba el usuario).
+- `npm test` → 72/72 pasaron (una corrida tuvo 1 fallo esporádico no localizado; 8× panel.test y 25× api.test limpias; probable el '777' conocido).
+- `npm run check` → dist/ al día.
+- Hold-to-publish real y publicación real: NO ejecutados.
 
 ## Pendiente / siguiente paso
-1. Usuario: probar en celular `…/Boletatoyoclasicos/?t=naWtIa0dZPkOpzk5uwfK7g` → Compartir → WhatsApp.
-2. Usuario: pegar `apps-script/dist/EnlacesLibro.gs` en el script del libro + propiedad BDG_PAGES_URL; usar `=BOLETA_ENLACE(A2; L2)`.
-3. Confirmar Notificaciones!B9 libre (mensaje al compartir); F2 términos vacío/desactivado.
-4. Fase visual: contraste del número sobre E2 (imagen con texto/bandera); imagen ~1080×1600 (hoy 1862 px alto).
+1. Usuario: revisar y pedir commit (no hecho).
+2. Usuario: activar API de Apps Script (perezrifas8), `clasp login --user boletas`, luego «Conectar BoletaAPI».
+3. Primer «Actualizar todas» con ensayo: verá el reemplazo Código.gs → BoletaAPI.gs (y llevará f559ece a la API).
+4. Formato real de `clasp list-deployments`/`pull` (clasp 3.4.1) sin probar contra BoletaAPI: revisar el primer ensayo.
 
 ## Riesgos / no tocar
-- `git push` bloqueado para Claude (deny del proyecto): lo ejecuta el usuario con `! git push`.
-- Cambios de API: editar `apps-script/src`, `npm run build:gas`, el usuario pega dist y hace *Nueva versión* (misma /exec).
-- `_referencia/` tiene la clave en claro: no versionar. clasp NO autorizado.
+- push, publicación y clasp: los hace el usuario desde el panel; nada autorizado a Claude.
+- Nunca crear otra implementación de BoletaAPI (cambiaría API_URL de todas).
+- SECRET_KEY compartida Toyo/Querendona sigue pendiente de rotar.
 
 ```
-rama: main | HEAD: add34d9 Service worker: red primero (versión nueva tras cada publicación)
-últimos: add34d9 SW red primero · 63df840 conectar API · f6ec7a2 scope spreadsheets · d1e836c CI Node
+rama: main | HEAD: f559ece | sin commit: .gitignore README.md dev/build-clients.mjs package.json .claude/*
+nuevos: ALTA-EMPRESA.cmd PANEL-FACTUPOS.cmd docs/ tests/panel.test.mjs tools/
+f559ece bdgVerificarInstalacion: aviso claro si CLIENTE_* no abre el libro
+a668a01 Update clientes.txt
+afa3792 Varias empresas en una sola página y una sola BoletaAPI
 ```

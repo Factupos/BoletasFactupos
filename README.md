@@ -12,6 +12,8 @@ y lee los datos de Google Sheets a través de una **API JSON en Apps Script**.
 
 ## Varias empresas
 
+> **Centro de control:** `PANEL-FACTUPOS.cmd` (ventana) o `ALTA-EMPRESA.cmd` (consola) automatizan «Actualizar todas» (push, pruebas, página y BoletaAPI en la misma URL), el alta y la vuelta atrás de BoletaAPI. Ver `docs/PANEL.md`. La tabla de abajo es el procedimiento manual equivalente.
+
 | Acción | Pasos |
 |---|---|
 | **Alta de una empresa** | 1) BoletaAPI → Propiedades del script → `CLIENTE_<nombre>` = `ID_DEL_LIBRO\|SECRET_KEY_DE_ESE_LIBRO` · 2) ejecutar `bdgVerificarInstalacion` (revisa todos los libros y muestra el valor para AppSheet) · 3) añadir `<nombre>` a `clientes.txt` y publicar (push) · 4) AppSheet de esa empresa: `Notificaciones[Script_Boleta]` = `https://factupos.github.io/BoletasFactupos/<nombre>/` |
@@ -116,7 +118,7 @@ El código fuente está en `apps-script/src/` (Token, Api, Enlaces, Main). `npm 
 ## Desarrollo local
 
 ```bash
-npm test          # 46 pruebas (incl. aislamiento entre empresas): AppSheet k+CD, token, columna H, enlaces heredados, vencimiento (hora Bogotá), AQ2, importes, privacidad
+npm test          # 72 pruebas (incl. aislamiento entre empresas y centro de control): AppSheet k+CD, token, columna H, enlaces heredados, vencimiento (hora Bogotá), AQ2, importes, privacidad
 npm run dev       # http://localhost:5173/dev → enlaces de prueba con datos ficticios (incluye la empresa ficticia /demo/)
 DELAY=2000 npm run dev   # simula la latencia de Apps Script
 ```
