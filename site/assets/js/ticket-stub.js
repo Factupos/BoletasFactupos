@@ -1,7 +1,9 @@
 /**
- * Imagen compartida = afiche B2 a tamaño real (1:1, sin escalar) + talón compacto de papel debajo,
- * separado por una perforación: datos y abonos/saldo a la izquierda; número y QR en un talón
- * desprendible a la derecha (perforación vertical); con saldo 0, sello CANCELADO entintado.
+ * Imagen compartida = talón de papel ARRIBA + afiche B2 debajo a tamaño real (1:1, sin escalar),
+ * separados por una perforación. Lo primero que se ve son los datos: participante, teléfono, dirección
+ * y abonos/saldo a la izquierda, en letra grande (legible en el teléfono sin ampliar; los textos largos
+ * pasan a dos líneas antes que encogerse); número y QR en un talón desprendible a la derecha
+ * (perforación vertical); con saldo 0, sello CANCELADO entintado.
  * Cada tema (Notificaciones!B7) viste el talón con su materia, tipografía y número propios (themes.js → stub).
  * Determinista: la textura usa una semilla fija por número de boleta.
  */
@@ -28,11 +30,42 @@ function fit(ctx, text, weight, size, min, maxW, family = FONT) {
   return s;
 }
 
-function ellipsis(ctx, text, maxW) {
-  if (ctx.measureText(text).width <= maxW) return text;
+function ellipsis(ctx, text, maxW, force = false) {
+  if (!force && ctx.measureText(text).width <= maxW) return text;
   let t = text;
   while (t && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1);
-  return t.trimEnd() + '…';
+  return t.replace(/[\s,;:.·\-–—]+$/, '') + '…';
+}
+
+/** Reparte el texto en líneas de ancho máximo sin cortar palabras. */
+function splitLines(ctx, text, maxW) {
+  const out = [];
+  let cur = '';
+  for (const w of String(text).split(/\s+/).filter(Boolean)) {
+    const t = cur ? cur + ' ' + w : w;
+    if (!cur || ctx.measureText(t).width <= maxW) cur = t; else { out.push(cur); cur = w; }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+/**
+ * Texto legible: una línea grande (de `max` hasta `one` px); si no cabe, hasta `lines` líneas
+ * (de `one` hasta `min` px); como último recurso, `min` px con puntos suspensivos.
+ * Devuelve { font, size, lines } para pintar después con la misma medida.
+ */
+function textBlock(ctx, text, { weight, max, one, min, width, lines = 2, family = FONT }) {
+  const set = (px) => { ctx.font = `${weight} ${px}px ${family}`; return { font: ctx.font, size: px }; };
+  for (let px = max; px >= one; px--) {
+    const f = set(px);
+    if (ctx.measureText(text).width <= width) return { ...f, lines: [text] };
+  }
+  for (let px = one; px >= min; px--) {
+    const f = set(px), ls = splitLines(ctx, text, width);
+    if (ls.length <= lines && ls.every((l) => ctx.measureText(l).width <= width)) return { ...f, lines: ls };
+  }
+  const f = set(min), all = splitLines(ctx, text, width), cut = all.length > lines;
+  return { ...f, lines: all.slice(0, lines).map((l, i) => ellipsis(ctx, l, width, cut && i === lines - 1)) };
 }
 
 /** Logo → máscara de un solo color (alfa según la tinta del logo). Sirve para logos PNG con
@@ -176,26 +209,26 @@ function stamp(d, logo, R, rand) {
 }
 
 function amountBox(ctx, x, y, w, h, item, pill, s) {
-  if (C.hard) { rr(ctx, x + 7 * s, y + 7 * s, w, h, 18 * s); ctx.fillStyle = C.boxLine; ctx.fill(); }
-  rr(ctx, x, y, w, h, 18 * s);
+  if (C.hard) { rr(ctx, x + 8 * s, y + 8 * s, w, h, 22 * s); ctx.fillStyle = C.boxLine; ctx.fill(); }
+  rr(ctx, x, y, w, h, 22 * s);
   ctx.fillStyle = C.box; ctx.fill();
   ctx.lineWidth = (C.hard ? 4 : 2) * s; ctx.strokeStyle = C.boxLine; ctx.stroke();
   const tone = item.tone === 'ok' ? C.ok : item.tone === 'due' ? C.due : C.muted;
-  rr(ctx, x, y + 20 * s, 6 * s, h - 40 * s, 3 * s); ctx.fillStyle = tone; ctx.fill();
+  rr(ctx, x, y + 26 * s, 8 * s, h - 52 * s, 4 * s); ctx.fillStyle = tone; ctx.fill();
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  ctx.fillStyle = C.label; ctx.font = `700 ${Math.round(16 * s)}px ${FONT}`;
-  spaced(ctx, item.label, x + 32 * s, y + 22 * s, 3.6 * s);
+  ctx.fillStyle = C.label; ctx.font = `800 ${Math.round(26 * s)}px ${FONT}`;
+  spaced(ctx, item.label, x + 36 * s, y + 27 * s, 3.6 * s);
   ctx.fillStyle = item.tone === 'muted' ? C.muted : tone;
-  fit(ctx, item.value, 800, Math.round(48 * s), Math.round(28 * s), w - 64 * s);
-  ctx.fillText(item.value, x + 32 * s, y + 50 * s);
+  fit(ctx, item.value, 800, Math.round(80 * s), Math.round(40 * s), w - 72 * s);
+  ctx.fillText(item.value, x + 36 * s, y + 68 * s);
   if (pill) {
-    ctx.font = `800 ${Math.round(14 * s)}px ${FONT}`;
-    const pw = ctx.measureText(pill).width + pill.length * 1.6 * s + 28 * s, ph = 30 * s;
-    const px = x + w - pw - 18 * s, py = y + 16 * s;
+    ctx.font = `800 ${Math.round(21 * s)}px ${FONT}`;
+    const pw = ctx.measureText(pill).width + pill.length * 1.8 * s + 34 * s, ph = 42 * s;
+    const px = x + w - pw - 20 * s, py = y + 20 * s;
     rr(ctx, px, py, pw, ph, ph / 2); ctx.fillStyle = C.pillBg; ctx.fill();
     if (C.hard) { ctx.lineWidth = 2.5 * s; ctx.strokeStyle = C.boxLine; ctx.stroke(); }
     ctx.fillStyle = C.pill; ctx.textBaseline = 'middle';
-    spaced(ctx, pill, px + pw / 2, py + ph / 2 + 1 * s, 1.6 * s, 'center');
+    spaced(ctx, pill, px + pw / 2, py + ph / 2 + 1 * s, 1.8 * s, 'center');
     ctx.textBaseline = 'top';
   }
 }
@@ -230,85 +263,87 @@ function band(ctx, y, W, h, stops) {
   ctx.fillStyle = g; ctx.fillRect(0, y, W, h);
 }
 
-function deco(ctx, { W, H, P, s, rand }) {
-  const h = H - P;
+/** Papel entre `top` y `bottom` (franja del tema en el borde superior); marcos y esquinas terminan antes de `edge` (perforación). */
+function deco(ctx, { W, top, bottom, edge, s, rand }) {
+  const h = bottom - top;
   ctx.save();
-  ctx.beginPath(); ctx.rect(0, P, W, h); ctx.clip();
+  ctx.beginPath(); ctx.rect(0, top, W, h); ctx.clip();
   switch (C.deco) {
     case 'neon': {                                   // rejilla tenue + línea de neón + esquinas HUD
       ctx.fillStyle = 'rgba(0,240,255,.05)';
-      for (let x = 0; x < W; x += 48 * s) ctx.fillRect(x, P, 1.5 * s, h);
-      for (let y = P; y < H; y += 48 * s) ctx.fillRect(0, y, W, 1.5 * s);
-      glowBlob(ctx, W * 0.15, H, 420 * s, 'rgba(255,43,214,.16)');
-      glowBlob(ctx, W * 0.9, P, 380 * s, 'rgba(0,240,255,.12)');
+      for (let x = 0; x < W; x += 48 * s) ctx.fillRect(x, top, 1.5 * s, h);
+      for (let y = top; y < bottom; y += 48 * s) ctx.fillRect(0, y, W, 1.5 * s);
+      glowBlob(ctx, W * 0.15, bottom, 420 * s, 'rgba(255,43,214,.16)');
+      glowBlob(ctx, W * 0.9, top, 380 * s, 'rgba(0,240,255,.12)');
       ctx.shadowColor = '#ff2bd6'; ctx.shadowBlur = 18 * s;
-      band(ctx, P, W, 5 * s, ['#ff2bd6', '#00f0ff', '#ff2bd6']);
+      band(ctx, top, W, 5 * s, ['#ff2bd6', '#00f0ff', '#ff2bd6']);
       ctx.shadowBlur = 10 * s; ctx.shadowColor = '#00f0ff';
-      corners(ctx, 18 * s, P + 26 * s, W - 18 * s, H - 18 * s, 44 * s, 4 * s, ['#ff2bd6', '#00f0ff', '#00f0ff', '#ff2bd6']);
+      corners(ctx, 18 * s, top + 26 * s, W - 18 * s, edge - 24 * s, 44 * s, 4 * s, ['#ff2bd6', '#00f0ff', '#00f0ff', '#ff2bd6']);
       break;
     }
     case 'royal': {                                  // marco doble de oro + esquinas déco
-      glowBlob(ctx, W / 2, P, 700 * s, 'rgba(247,215,116,.10)');
-      band(ctx, P, W, 6 * s, ['#8a6420', '#f7d774', '#fff6d0', '#d4a437', '#8a6420']);
+      glowBlob(ctx, W / 2, top, 700 * s, 'rgba(247,215,116,.10)');
+      band(ctx, top, W, 6 * s, ['#8a6420', '#f7d774', '#fff6d0', '#d4a437', '#8a6420']);
+      const fy = top + 24 * s, fb = edge - 22 * s;
       ctx.strokeStyle = 'rgba(212,164,55,.75)'; ctx.lineWidth = 2.5 * s;
-      ctx.strokeRect(16 * s, P + 24 * s, W - 32 * s, h - 40 * s);
+      ctx.strokeRect(16 * s, fy, W - 32 * s, fb - fy);
       ctx.strokeStyle = 'rgba(212,164,55,.35)'; ctx.lineWidth = 1.2 * s;
-      ctx.strokeRect(26 * s, P + 34 * s, W - 52 * s, h - 60 * s);
+      ctx.strokeRect(26 * s, fy + 10 * s, W - 52 * s, fb - fy - 20 * s);
       ctx.strokeStyle = '#d4a437'; ctx.lineWidth = 2.5 * s;
-      for (const [x, y, a] of [[16, P / s + 24, 0], [W / s - 16, P / s + 24, 0.5], [W / s - 16, H / s - 16, 1], [16, H / s - 16, 1.5]]) {
-        ctx.beginPath(); ctx.arc(x * s, y * s, 26 * s, a * Math.PI, (a + 0.5) * Math.PI); ctx.stroke();
+      for (const [x, y, a] of [[16 * s, fy, 0], [W - 16 * s, fy, 0.5], [W - 16 * s, fb, 1], [16 * s, fb, 1.5]]) {
+        ctx.beginPath(); ctx.arc(x, y, 26 * s, a * Math.PI, (a + 0.5) * Math.PI); ctx.stroke();
       }
       break;
     }
     case 'candy': {                                  // medios tonos + franja de carnaval
       ctx.fillStyle = 'rgba(255,46,136,.10)';
-      for (let y = P + 20 * s, r = 0; y < H; y += 22 * s, r++) {
+      for (let y = top + 20 * s, r = 0; y < bottom; y += 22 * s, r++) {
         for (let x = (r % 2) * 11 * s; x < W; x += 22 * s) { ctx.beginPath(); ctx.arc(x, y, 3.2 * s, 0, Math.PI * 2); ctx.fill(); }
       }
       const cols = ['#ff2e88', '#ffd000', '#00c2ff', '#00d26a', '#7c4dff', '#ff7a00'];
       const sw = 48 * s;
       for (let x = -sw, i = 0; x < W + sw; x += sw, i++) {
         ctx.fillStyle = cols[i % cols.length];
-        ctx.beginPath(); ctx.moveTo(x, P); ctx.lineTo(x + sw, P); ctx.lineTo(x + sw - 14 * s, P + 9 * s); ctx.lineTo(x - 14 * s, P + 9 * s); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x + sw, top); ctx.lineTo(x + sw - 14 * s, top + 9 * s); ctx.lineTo(x - 14 * s, top + 9 * s); ctx.fill();
       }
-      ctx.fillStyle = '#141414'; ctx.fillRect(0, P + 9 * s, W, 4 * s);
+      ctx.fillStyle = '#141414'; ctx.fillRect(0, top + 9 * s, W, 4 * s);
       break;
     }
     case 'aurora': {                                 // velos de aurora + estrellas
-      glowBlob(ctx, W * 0.18, P + 40 * s, 520 * s, 'rgba(94,255,196,.20)');
-      glowBlob(ctx, W * 0.55, P - 40 * s, 420 * s, 'rgba(122,168,255,.16)');
-      glowBlob(ctx, W * 0.92, H, 520 * s, 'rgba(193,139,255,.20)');
+      glowBlob(ctx, W * 0.18, top + 40 * s, 520 * s, 'rgba(94,255,196,.20)');
+      glowBlob(ctx, W * 0.55, top - 40 * s, 420 * s, 'rgba(122,168,255,.16)');
+      glowBlob(ctx, W * 0.92, bottom, 520 * s, 'rgba(193,139,255,.20)');
       for (let i = 0; i < 90; i++) {
         ctx.fillStyle = `rgba(255,255,255,${0.15 + rand() * 0.55})`;
-        ctx.beginPath(); ctx.arc(rand() * W, P + rand() * h, (0.6 + rand() * 1.6) * s, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(rand() * W, top + rand() * h, (0.6 + rand() * 1.6) * s, 0, Math.PI * 2); ctx.fill();
       }
-      band(ctx, P, W, 4 * s, ['rgba(94,255,196,0)', '#5effc4', '#7aa8ff', '#c18bff', 'rgba(193,139,255,0)']);
+      band(ctx, top, W, 4 * s, ['rgba(94,255,196,0)', '#5effc4', '#7aa8ff', '#c18bff', 'rgba(193,139,255,0)']);
       break;
     }
     case 'fire': {                                   // resplandor de lava + veta incandescente + brasas
-      glowBlob(ctx, W / 2, H + 60 * s, 760 * s, 'rgba(255,90,0,.30)');
-      glowBlob(ctx, W * 0.08, H, 380 * s, 'rgba(255,30,0,.22)');
+      glowBlob(ctx, W / 2, bottom + 60 * s, 760 * s, 'rgba(255,90,0,.30)');
+      glowBlob(ctx, W * 0.08, bottom, 380 * s, 'rgba(255,30,0,.22)');
       ctx.shadowColor = '#ff6a00'; ctx.shadowBlur = 20 * s;
-      band(ctx, P, W, 5 * s, ['#ff1e00', '#ffc400', '#fff8d6', '#ffc400', '#ff1e00']);
+      band(ctx, top, W, 5 * s, ['#ff1e00', '#ffc400', '#fff8d6', '#ffc400', '#ff1e00']);
       ctx.shadowBlur = 8 * s;
       for (let i = 0; i < 46; i++) {
-        const y = P + h * (0.35 + rand() * 0.65);
+        const y = top + h * (0.35 + rand() * 0.65);
         ctx.fillStyle = rand() < 0.5 ? 'rgba(255,196,0,.75)' : 'rgba(255,106,0,.65)';
         ctx.beginPath(); ctx.arc(rand() * W, y, (1 + rand() * 2.6) * s, 0, Math.PI * 2); ctx.fill();
       }
       break;
     }
     case 'chrome': {                                 // acero cepillado + reflejo + franja holográfica
-      for (let y = P; y < H; y += 2 * s) {
+      for (let y = top; y < bottom; y += 2 * s) {
         const v = rand() < 0.5 ? 255 : 0;
         ctx.fillStyle = `rgba(${v},${v},${v},${0.03 + rand() * 0.07})`;
         ctx.fillRect(0, y, W, 1 * s);
       }
-      const g = ctx.createLinearGradient(W * 0.2, P, W * 0.6, H);
+      const g = ctx.createLinearGradient(W * 0.2, top, W * 0.6, bottom);
       g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.45, 'rgba(255,255,255,.55)'); g.addColorStop(0.55, 'rgba(255,255,255,.1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = g; ctx.fillRect(0, P, W, h);
-      band(ctx, P, W, 7 * s, ['#ff9ad5', '#9be7ff', '#b6ffb0', '#fff3a1', '#c7a6ff', '#ff9ad5']);
-      ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(0, P + 7 * s, W, 1.5 * s);
+      ctx.fillStyle = g; ctx.fillRect(0, top, W, h);
+      band(ctx, top, W, 7 * s, ['#ff9ad5', '#9be7ff', '#b6ffb0', '#fff3a1', '#c7a6ff', '#ff9ad5']);
+      ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(0, top + 7 * s, W, 1.5 * s);
       break;
     }
   }
@@ -365,123 +400,134 @@ export async function buildPosterTicket(poster, m, { logo = null, quality = 0.95
     } catch { qr = null; }
   }
 
-  // ---- medidas (talón compacto: ~545 px a 1440 de ancho) ----
-  const PAD = 64 * s;
-  const perfY = P + 26 * s;                       // perforación horizontal
-  const RP = 400 * s, xv = W - RP;                // columna derecha (número + QR), perforación vertical
-  const LX = PAD, LW = xv - PAD - 56 * s;
-  const top = perfY + 44 * s;
-  const LOGO = 76 * s;
-  const ruleY = top + LOGO + 24 * s;
-  const fY = ruleY + 28 * s;                      // participante
-  const aY = fY + 100 * s;                        // dirección / teléfono
-  const boxY = aY + 90 * s, boxH = 112 * s;       // abonos / saldo
-  const H = Math.ceil(boxY + boxH + (d.stamp ? 68 : 44) * s);
+  // ---- medidas: talón ARRIBA (~770 px a 1440 de ancho; crece si el nombre o la dirección van en dos líneas) ----
+  const sz = (n) => Math.round(n * s);
+  const PAD = 60 * s;
+  const RP = 372 * s, xv = W - RP;                // talón desprendible (número + QR), perforación vertical
+  const LX = PAD, LW = xv - PAD - 48 * s;         // columna de datos
+  const top = 58 * s;
+  const LOGO = 112 * s;
+  const ruleY = top + LOGO + 30 * s;
+  const meter = document.createElement('canvas').getContext('2d');   // medir antes de fijar el alto
+  const fY = ruleY + 34 * s, nameY = fY + 42 * s;                    // participante
+  const name = textBlock(meter, d.participant, { weight: 800, max: sz(76), one: sz(60), min: sz(46), width: LW });
+  const aY = nameY + name.lines.length * name.size * 1.1 + 30 * s;   // dirección / teléfono
+  const vY = aY + 42 * s;
+  const aw = LW * 0.6, phX = LX + LW * 0.64, phW = LX + LW - phX;
+  const addr = textBlock(meter, d.address, { weight: 600, max: sz(48), one: sz(40), min: sz(34), width: aw });
+  const phone = textBlock(meter, d.phone, { weight: 700, max: sz(50), one: sz(34), min: sz(34), width: phW, lines: 1 });
+  const boxY = vY + Math.max(addr.lines.length * addr.size, phone.size) * 1.15 + 34 * s, boxH = 164 * s;   // abonos / saldo
+  const perfY = boxY + boxH + (d.stamp ? 88 : 54) * s;   // perforación horizontal (con sello, más aire)
+  const SH = Math.ceil(perfY + 28 * s);           // alto del papel: el afiche empieza aquí
+  const H = SH + P;
 
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
 
-  // ---- afiche 1:1 ----
+  // ---- afiche 1:1, debajo del talón ----
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(im, 0, 0);
+  ctx.drawImage(im, 0, SH);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   URL.revokeObjectURL(url);
 
-  // muescas: tono del borde inferior del afiche, oscurecido (armoniza con el arte)
+  // muescas: tono del borde superior del afiche, oscurecido (armoniza con el arte)
   let notch = '#121318';
   try {
-    const px = ctx.getImageData(0, P - 6, W, 6).data;
+    const px = ctx.getImageData(0, SH, W, 6).data;
     let r = 0, g = 0, b = 0, n = 0;
     for (let i = 0; i < px.length; i += 16) { r += px[i]; g += px[i + 1]; b += px[i + 2]; n++; }
     notch = `rgb(${Math.round(r / n * 0.28)},${Math.round(g / n * 0.28)},${Math.round(b / n * 0.28)})`;
   } catch { /* tono por defecto */ }
 
   // ---- papel ----
-  const pg = ctx.createLinearGradient(0, P, 0, H);
+  const pg = ctx.createLinearGradient(0, 0, 0, SH);
   pg.addColorStop(0, C.paper[0]); pg.addColorStop(1, C.paper[1]);
-  ctx.fillStyle = pg; ctx.fillRect(0, P, W, H - P);
-  ctx.fillStyle = C.panel; ctx.fillRect(xv, perfY, RP, H - perfY);   // talón desprendible, un tono más cálido
-  paperTexture(ctx, 0, P, W, H - P, rand);
-  deco(ctx, { W, H, P, s, rand });
-  const sh = ctx.createLinearGradient(0, P, 0, P + 14 * s);
-  sh.addColorStop(0, 'rgba(0,0,0,.12)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = sh; ctx.fillRect(0, P, W, 14 * s);
-  microLine(ctx, `${d.company.toUpperCase()}   •   BOLETA N.º ${d.number}   •   ORIGINAL VERIFICABLE EN LÍNEA`, P + 13 * s, W, Math.round(11 * s), C.micro);
+  ctx.fillStyle = pg; ctx.fillRect(0, 0, W, SH);
+  ctx.fillStyle = C.panel; ctx.fillRect(xv, 0, RP, perfY);   // talón desprendible, un tono distinto
+  paperTexture(ctx, 0, 0, W, SH, rand);
+  deco(ctx, { W, top: 0, bottom: SH, edge: perfY, s, rand });
+  const sh = ctx.createLinearGradient(0, SH - 14 * s, 0, SH);
+  sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.12)');
+  ctx.fillStyle = sh; ctx.fillRect(0, SH - 14 * s, W, 14 * s);
+  microLine(ctx, `${d.company.toUpperCase()}   •   BOLETA N.º ${d.number}   •   ORIGINAL VERIFICABLE EN LÍNEA`, perfY + 14 * s, W, sz(11), C.micro);
 
   // ---- perforaciones ----
   const NR = 24 * s;
   ctx.fillStyle = notch;
-  for (const [cx, cy] of [[0, perfY], [W, perfY], [xv, H]]) { ctx.beginPath(); ctx.arc(cx, cy, NR, 0, Math.PI * 2); ctx.fill(); }
+  for (const [cx, cy] of [[0, perfY], [W, perfY], [xv, 0]]) { ctx.beginPath(); ctx.arc(cx, cy, NR, 0, Math.PI * 2); ctx.fill(); }
   dashed(ctx, NR + 16 * s, perfY, W - NR - 16 * s, perfY, s);
-  dashed(ctx, xv, perfY + 30 * s, xv, H - NR - 16 * s, s);
+  dashed(ctx, xv, NR + 16 * s, xv, perfY - 30 * s, s);
 
   // ---- encabezado: logo + empresa ----
   ctx.save();
-  rr(ctx, LX, top, LOGO, LOGO, 18 * s); ctx.fillStyle = '#ffffff'; ctx.fill();
+  rr(ctx, LX, top, LOGO, LOGO, 22 * s); ctx.fillStyle = '#ffffff'; ctx.fill();
   ctx.lineWidth = 2 * s; ctx.strokeStyle = C.rule; ctx.stroke();
   ctx.clip();
-  if (logo) contain(ctx, logo, LX + 9 * s, top + 9 * s, LOGO - 18 * s, LOGO - 18 * s);
+  if (logo) contain(ctx, logo, LX + 11 * s, top + 11 * s, LOGO - 22 * s, LOGO - 22 * s);
   ctx.restore();
   if (!logo) monogram(ctx, d.company.charAt(0).toUpperCase(), LX + LOGO / 2, top + LOGO / 2, LOGO * 0.32, C.accent);
-  const tx = LX + LOGO + 24 * s, tw = LW - LOGO - 24 * s;
+  const tx = LX + LOGO + 28 * s, tw = LW - LOGO - 28 * s;
+  const kicker = 'COMPROBANTE OFICIAL DE PARTICIPACIÓN';
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  ctx.fillStyle = C.accent; ctx.font = `700 ${Math.round(15 * s)}px ${FONT}`;
-  spaced(ctx, 'COMPROBANTE OFICIAL DE PARTICIPACIÓN', tx, top + 8 * s, 4 * s);
+  ctx.fillStyle = C.accent; fit(ctx, kicker, 800, sz(20), sz(14), tw - kicker.length * 3.6 * s);
+  spaced(ctx, kicker, tx, top + 14 * s, 3.6 * s);
   ctx.fillStyle = C.ink;
-  fit(ctx, d.company, th.font.title, Math.round(36 * s), Math.round(22 * s), tw, DISPLAY);
-  ctx.fillText(ellipsis(ctx, d.company, tw), tx, top + 34 * s);
+  fit(ctx, d.company, th.font.title, sz(56), sz(30), tw, DISPLAY);
+  ctx.fillText(ellipsis(ctx, d.company, tw), tx, top + 46 * s);
 
   ctx.fillStyle = C.rule;
   ctx.fillRect(LX, ruleY, LW, 2 * s);
 
-  // ---- datos ----
-  const label = (t, x, y) => { ctx.fillStyle = C.label; ctx.font = `700 ${Math.round(15 * s)}px ${FONT}`; ctx.textAlign = 'left'; spaced(ctx, t, x, y, 3.6 * s); };
+  // ---- datos del participante (letra grande; nombre y dirección hasta dos líneas) ----
+  const label = (t, x, y) => { ctx.fillStyle = C.label; ctx.font = `800 ${sz(28)}px ${FONT}`; ctx.textAlign = 'left'; spaced(ctx, t, x, y, 4 * s); };
+  const write = (b, x, y, lh) => { ctx.fillStyle = C.ink; ctx.font = b.font; b.lines.forEach((l, i) => ctx.fillText(l, x, y + i * b.size * lh)); };
   label('PARTICIPANTE', LX, fY);
-  ctx.fillStyle = C.ink; fit(ctx, d.participant, 700, Math.round(42 * s), Math.round(28 * s), LW);
-  ctx.fillText(ellipsis(ctx, d.participant, LW), LX, fY + 26 * s);
-
-  const aw = LW * 0.6, phX = LX + LW * 0.64, phW = LX + LW - phX;
+  write(name, LX, nameY, 1.1);
   label('DIRECCIÓN', LX, aY);
-  ctx.fillStyle = C.text; fit(ctx, d.address, 500, Math.round(28 * s), Math.round(21 * s), aw);
-  ctx.fillText(ellipsis(ctx, d.address, aw), LX, aY + 28 * s);
+  write(addr, LX, vY, 1.15);
   label('TELÉFONO', phX, aY);
-  ctx.fillStyle = C.text; fit(ctx, d.phone, 600, Math.round(28 * s), Math.round(21 * s), phW);
-  ctx.fillText(ellipsis(ctx, d.phone, phW), phX, aY + 28 * s);
+  write(phone, phX, vY, 1.15);
 
+  // ---- abonos / saldo ----
   const gap = 24 * s, bw = (LW - gap) / 2;
   const pill = d.progress && !d.stamp ? `${d.progress.pct} % PAGADO` : '';
   amountBox(ctx, LX, boxY, bw, boxH, d.paid, pill, s);
-  amountBox(ctx, LX + bw + gap, boxY, bw, boxH, d.due, '', s);
+  amountBox(ctx, LX + bw + gap, boxY, bw, boxH, d.stamp ? { ...d.due, label: 'SALDO' } : d.due, '', s);   // con sello: etiqueta corta que el sello no tapa
 
-  // ---- talón derecho: número + QR ----
+  // ---- talón derecho: número arriba; QR centrado en lo que queda hasta el pie de los recuadros ----
   const cx = xv + RP / 2;
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  ctx.fillStyle = C.label; ctx.font = `700 ${Math.round(15 * s)}px ${FONT}`;
-  spaced(ctx, 'BOLETA N.º', cx, top + 2 * s, 5 * s, 'center');
-  const nw = th.font.canvasNum || th.font.num;
-  const ns = fit(ctx, d.number, nw, Math.round(84 * s), Math.round(44 * s), RP - 96 * s, DISPLAY);
-  drawNumber(ctx, d.number, cx, top + 30 * s + (84 * s - ns) / 2, ns, 6 * s, DISPLAY, nw);
-  ctx.fillStyle = C.accent; ctx.fillRect(cx - 28 * s, top + 122 * s, 56 * s, 3 * s);
-  const QR = 172 * s, qy = top + 146 * s;
+  ctx.fillStyle = C.label; ctx.font = `800 ${sz(24)}px ${FONT}`;
+  spaced(ctx, 'BOLETA N.º', cx, top + 4 * s, 5 * s, 'center');
+  const nw = th.font.canvasNum || th.font.num, NB = 124 * s;
+  const ns = fit(ctx, d.number, nw, sz(124), sz(60), RP - 76 * s, DISPLAY);
+  drawNumber(ctx, d.number, cx, top + 42 * s + (NB - ns) / 2, ns, 6 * s, DISPLAY, nw);
+  const nRule = top + 42 * s + NB + 14 * s;
+  ctx.fillStyle = C.accent; ctx.fillRect(cx - 32 * s, nRule, 64 * s, 4 * s);
+  const QR = 236 * s, qBlock = QR + 107 * s;      // marco + QR + leyenda + huella
+  const qTop = nRule + 4 * s;
+  const qy = qTop + Math.max(24 * s, (boxY + boxH - qTop - qBlock) / 2) + 12 * s;
   if (qr) {
-    rr(ctx, cx - QR / 2 - 10 * s, qy - 10 * s, QR + 20 * s, QR + 20 * s, 14 * s);
+    rr(ctx, cx - QR / 2 - 12 * s, qy - 12 * s, QR + 24 * s, QR + 24 * s, 16 * s);
     ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = C.rule; ctx.stroke();
     drawQr(ctx, qr, cx - QR / 2, qy, QR);
   }
-  ctx.fillStyle = C.accent; ctx.font = `700 ${Math.round(13 * s)}px ${FONT}`;
-  spaced(ctx, 'ESCANEA PARA VERIFICAR', cx, qy + QR + 24 * s, 3 * s, 'center');
+  const scan = 'ESCANEA PARA VERIFICAR';
+  ctx.fillStyle = C.accent; fit(ctx, scan, 800, sz(19), sz(13), RP - 48 * s - scan.length * 2.4 * s);
+  spaced(ctx, scan, cx, qy + QR + 38 * s, 2.4 * s, 'center');
   if (d.fingerprint) {
-    ctx.fillStyle = C.muted; ctx.font = `500 ${Math.round(15 * s)}px ${MONO}`; ctx.textAlign = 'center';
-    ctx.fillText(d.fingerprint, cx, qy + QR + 50 * s);
+    ctx.fillStyle = C.text; ctx.textAlign = 'center';
+    fit(ctx, d.fingerprint, 600, sz(23), sz(14), RP - 48 * s, MONO);
+    ctx.fillText(d.fingerprint, cx, qy + QR + 72 * s);
   }
 
   // ---- sello CANCELADO (saldo 0), sobre el recuadro del saldo ----
   if (d.stamp) {
-    const R = 100 * s, st = stamp(d, logo, R, rand);
+    const R = 116 * s, st = stamp(d, logo, R, rand);
     ctx.save();
-    ctx.translate(LX + bw + gap + bw * 0.74, boxY + boxH * 0.6);
+    ctx.translate(LX + bw + gap + bw * 0.74, boxY + boxH * 0.62);
     ctx.rotate(-0.2);
     ctx.globalAlpha = C.dark ? 0.92 : 0.88;
     ctx.globalCompositeOperation = C.dark ? 'source-over' : 'multiply';

@@ -1,6 +1,6 @@
 /**
  * Orquestación: datos → vista → imagen compartible.
- * Se comparte el afiche de Notificaciones!B2 a tamaño real + talón de la boleta; sin afiche, la boleta dibujada.
+ * Se comparte el talón de la boleta (arriba) + el afiche de Notificaciones!B2 a tamaño real; sin afiche, la boleta dibujada.
  * En vivo: pinta al instante la última versión guardada, la reemplaza con la del servidor y, mientras la
  * página está visible, vuelve a consultar cada ~20 s (y al regresar a la pestaña) resaltando lo que cambie.
  */
@@ -60,7 +60,7 @@ function ticketJob(m) {
   })();
 }
 
-/** Afiche B2 a tamaño real + talón con los datos de la boleta (y sello si está cancelada). */
+/** Talón con los datos de la boleta arriba (y sello si está cancelada) + afiche B2 a tamaño real debajo. */
 function posterTicketJob(m) {
   const imgs = loadImages(m.brand);
   return Promise.all([

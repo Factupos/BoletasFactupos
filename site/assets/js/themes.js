@@ -9,7 +9,7 @@
  *   5 tropical → FUEGO VOLCÁNICO   lava: brasas que suben, número fundido
  *   6 chrome   → TITANIO CROMADO   metal líquido: acero cepillado, holograma, destellos
  *
- * `pal` lo usan las variables CSS y la boleta dibujada de respaldo; `stub` el talón bajo el afiche.
+ * `pal` lo usan las variables CSS y la boleta dibujada de respaldo; `stub` el talón sobre el afiche.
  */
 export const THEMES = {
   neon: {

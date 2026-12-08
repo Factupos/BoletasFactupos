@@ -143,7 +143,7 @@ export function canonicalUrl(href, query) {
 }
 
 /**
- * Datos del talón que va bajo el afiche en la imagen compartida (sin DOM).
+ * Datos del talón que va sobre el afiche en la imagen compartida (sin DOM).
  * stamp = sello CANCELADO: solo con saldo exactamente 0 (misma semántica que el original).
  */
 export function stubData(m) {
