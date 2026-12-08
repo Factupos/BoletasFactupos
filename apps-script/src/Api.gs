@@ -212,19 +212,20 @@ function bdgConfig_() {
     if (hit) { try { bdgConfig_.v = JSON.parse(hit); return bdgConfig_.v; } catch (e) {} }
   }
   var ss = bdgSs_();
-  var cfg = { company: '', poster: '', logo: '', hero: '', terms: '', theme: BDG_CFG.THEMES[0], shareText: '', gate: '', shop: '' };
+  var cfg = { company: '', poster: '', logo: '', hero: '', terms: '', theme: BDG_CFG.THEMES[0], stubPos: 'top', shareText: '', gate: '', shop: '' };
 
   var conf = ss.getSheetByName(BDG_CFG.SHEET_CONF);
   if (conf) cfg.company = bdgStr_(conf.getRange('B2').getValue());
 
   var notif = ss.getSheetByName(BDG_CFG.SHEET_NOTIF);
   if (notif) {
-    var v = notif.getRange('B2:F9').getValues();      // una lectura: fila 2 (imágenes) + B7:B9 (opciones)
+    var v = notif.getRange('B2:F9').getValues();      // una lectura: fila 2 (imágenes) + B7:C9 (opciones)
     cfg.poster = bdgImgUrl_(v[0][0]);                 // B2 afiche / premios
     cfg.logo = bdgImgUrl_(v[0][2]);                   // D2 logo
     cfg.hero = bdgImgUrl_(v[0][3]);                   // E2 encabezado
     var n = parseInt(String(v[5][0]).replace(/[^\d]/g, ''), 10);         // B7 tema 1..6
     if (n >= 1 && n <= BDG_CFG.THEMES.length) cfg.theme = BDG_CFG.THEMES[n - 1];
+    cfg.stubPos = bdgStubPos_(v[5][1]);                                 // C7 posición del talón en la imagen
     var termsOn = String(v[6][0] || '').trim().toLowerCase() !== 'no'; // B8 "No" desactiva términos
     cfg.shareText = bdgStr_(v[7][0]).slice(0, 600);                    // B9 mensaje al compartir (opcional)
     if (termsOn) {
@@ -250,12 +251,18 @@ function bdgConfig_() {
   return cfg;
 }
 
+/** C7: dónde va el talón del cliente en la imagen compartida. «Inferior» → debajo del afiche; vacío, «Superior» u otro → arriba. */
+function bdgStubPos_(v) {
+  return String(v === null || v === undefined ? '' : v).trim().toLowerCase() === 'inferior' ? 'bottom' : 'top';
+}
+
 /** Solo lo que la página necesita mostrar. */
 function bdgBrand_(cfg) {
   return {
     company: cfg.company || 'RIFAS',
     logo: cfg.logo, hero: cfg.hero, poster: cfg.poster, terms: cfg.terms,
-    theme: cfg.theme, shareText: cfg.shareText, shop: cfg.shop || ''
+    theme: cfg.theme, stubPos: cfg.stubPos === 'bottom' ? 'bottom' : 'top',
+    shareText: cfg.shareText, shop: cfg.shop || ''
   };
 }
 

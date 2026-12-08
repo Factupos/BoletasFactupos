@@ -1,9 +1,10 @@
 /**
- * Imagen compartida = talón de papel ARRIBA + afiche B2 debajo a tamaño real (1:1, sin escalar),
- * separados por una perforación. El talón conserva el alto de siempre (stubHeight): la imagen mide lo
- * mismo que antes. Lo primero que se ve son los datos: participante, teléfono, dirección y abonos/saldo
- * a la izquierda, en casillas fijas con la letra más grande que cabe; número y QR en un talón
- * desprendible a la derecha (perforación vertical); con saldo 0, sello CANCELADO entintado.
+ * Imagen compartida = talón de papel + afiche B2 a tamaño real (1:1, sin escalar), separados por una
+ * perforación. Notificaciones!C7 elige dónde va el talón: arriba (vacío o «Superior») o debajo del afiche
+ * («Inferior»). El talón conserva el alto de siempre (stubHeight): la imagen mide lo mismo que antes.
+ * Datos (participante, teléfono, dirección y abonos/saldo) a la izquierda, en casillas fijas con la letra
+ * más grande que cabe; número y QR en un talón desprendible a la derecha (perforación vertical);
+ * con saldo 0, sello CANCELADO entintado.
  * Cada tema (Notificaciones!B7) viste el talón con su materia, tipografía y número propios (themes.js → stub).
  * Determinista: la textura usa una semilla fija por número de boleta.
  */
@@ -264,8 +265,8 @@ function band(ctx, y, W, h, stops) {
   ctx.fillStyle = g; ctx.fillRect(0, y, W, h);
 }
 
-/** Papel entre `top` y `bottom` (franja del tema en el borde superior); marcos y esquinas terminan antes de `edge` (perforación). */
-function deco(ctx, { W, top, bottom, edge, s, rand }) {
+/** Papel entre `top` y `bottom` (franja del tema en su borde superior); marcos y esquinas entre `frameTop` y `frameBottom`. */
+function deco(ctx, { W, top, bottom, frameTop, frameBottom, s, rand }) {
   const h = bottom - top;
   ctx.save();
   ctx.beginPath(); ctx.rect(0, top, W, h); ctx.clip();
@@ -279,13 +280,13 @@ function deco(ctx, { W, top, bottom, edge, s, rand }) {
       ctx.shadowColor = '#ff2bd6'; ctx.shadowBlur = 18 * s;
       band(ctx, top, W, 5 * s, ['#ff2bd6', '#00f0ff', '#ff2bd6']);
       ctx.shadowBlur = 10 * s; ctx.shadowColor = '#00f0ff';
-      corners(ctx, 18 * s, top + 12 * s, W - 18 * s, edge - 24 * s, 44 * s, 4 * s, ['#ff2bd6', '#00f0ff', '#00f0ff', '#ff2bd6']);
+      corners(ctx, 18 * s, frameTop, W - 18 * s, frameBottom, 44 * s, 4 * s, ['#ff2bd6', '#00f0ff', '#00f0ff', '#ff2bd6']);
       break;
     }
     case 'royal': {                                  // marco doble de oro + esquinas déco
       glowBlob(ctx, W / 2, top, 700 * s, 'rgba(247,215,116,.10)');
       band(ctx, top, W, 6 * s, ['#8a6420', '#f7d774', '#fff6d0', '#d4a437', '#8a6420']);
-      const fy = top + 12 * s, fb = edge - 22 * s;
+      const fy = frameTop, fb = frameBottom;
       ctx.strokeStyle = 'rgba(212,164,55,.75)'; ctx.lineWidth = 2.5 * s;
       ctx.strokeRect(16 * s, fy, W - 32 * s, fb - fy);
       ctx.strokeStyle = 'rgba(212,164,55,.35)'; ctx.lineWidth = 1.2 * s;
@@ -408,58 +409,66 @@ export async function buildPosterTicket(poster, m, { logo = null, quality = 0.95
   }
 
   // ---- medidas: el talón conserva el alto de la versión anterior → la imagen mide exactamente lo mismo ----
-  // (px a 1440 de ancho) encabezado 30–92 · PARTICIPANTE 120 · nombre 147 (casilla de 66) · DIRECCIÓN/TELÉFONO 233,
-  // valores 260 (casilla de 50) · abonos/saldo 322–470 · perforación 518 · microtexto hasta 544 (con sello, +24 de aire).
+  // Notificaciones!C7 «Inferior» (brand.stubPos 'bottom'): talón debajo del afiche; si no, arriba. La franja de la
+  // perforación (26 px) queda siempre del lado del afiche. Contenido (px a 1440, desde su origen O): encabezado 30–92
+  // · PARTICIPANTE 120 · nombre 147 (casilla de 66) · DIRECCIÓN/TELÉFONO 233, valores 260 (casilla de 50)
+  // · abonos/saldo 322–470. Con sello, +24 de aire al final.
   const sz = (n) => Math.round(n * s);
-  const SH = stubHeight(W, d.stamp);              // alto del papel: el afiche empieza aquí
+  const SH = stubHeight(W, d.stamp);              // alto del papel
   const H = SH + P;
+  const below = m.brand.stubPos === 'bottom';
+  const Y = below ? P : 0;                        // borde superior del papel
+  const edgeY = below ? Y : Y + SH;               // borde del papel que toca el afiche
+  const perfY = below ? Y + 26 * s : Y + SH - 26 * s;   // perforación horizontal
+  const O = below ? perfY : Y;                    // origen del contenido
   const PAD = 56 * s;
   const RP = 372 * s, xv = W - RP;                // talón desprendible (número + QR), perforación vertical
   const LX = PAD, LW = xv - PAD - 44 * s;         // columna de datos
-  const top = 30 * s, LOGO = 62 * s, ruleY = 106 * s;
-  const fY = 120 * s, nameY = 147 * s;            // participante
-  const aY = 233 * s, vY = 260 * s;               // dirección / teléfono
-  const boxY = 322 * s, boxH = 148 * s;           // abonos / saldo
-  const perfY = SH - 26 * s;                      // perforación horizontal
+  const top = O + 30 * s, LOGO = 62 * s, ruleY = O + 106 * s;
+  const fY = O + 120 * s, nameY = O + 147 * s;    // participante
+  const aY = O + 233 * s, vY = O + 260 * s;       // dirección / teléfono
+  const boxY = O + 322 * s, boxH = 148 * s;       // abonos / saldo
 
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
 
-  // ---- afiche 1:1, debajo del talón ----
+  // ---- afiche 1:1 (debajo del talón; encima con «Inferior») ----
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(im, 0, SH);
+  ctx.drawImage(im, 0, below ? 0 : SH);
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
   URL.revokeObjectURL(url);
 
-  // muescas: tono del borde superior del afiche, oscurecido (armoniza con el arte)
+  // muescas: tono del borde del afiche que toca el talón, oscurecido (armoniza con el arte)
   let notch = '#121318';
   try {
-    const px = ctx.getImageData(0, SH, W, 6).data;
+    const px = ctx.getImageData(0, below ? P - 6 : SH, W, 6).data;
     let r = 0, g = 0, b = 0, n = 0;
     for (let i = 0; i < px.length; i += 16) { r += px[i]; g += px[i + 1]; b += px[i + 2]; n++; }
     notch = `rgb(${Math.round(r / n * 0.28)},${Math.round(g / n * 0.28)},${Math.round(b / n * 0.28)})`;
   } catch { /* tono por defecto */ }
 
   // ---- papel ----
-  const pg = ctx.createLinearGradient(0, 0, 0, SH);
+  const pg = ctx.createLinearGradient(0, Y, 0, Y + SH);
   pg.addColorStop(0, C.paper[0]); pg.addColorStop(1, C.paper[1]);
-  ctx.fillStyle = pg; ctx.fillRect(0, 0, W, SH);
-  ctx.fillStyle = C.panel; ctx.fillRect(xv, 0, RP, perfY);   // talón desprendible, un tono distinto
-  paperTexture(ctx, 0, 0, W, SH, rand);
-  deco(ctx, { W, top: 0, bottom: SH, edge: perfY, s, rand });
-  const sh = ctx.createLinearGradient(0, SH - 14 * s, 0, SH);
-  sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.12)');
-  ctx.fillStyle = sh; ctx.fillRect(0, SH - 14 * s, W, 14 * s);
-  microLine(ctx, `${d.company.toUpperCase()}   •   BOLETA N.º ${d.number}   •   ORIGINAL VERIFICABLE EN LÍNEA`, perfY + 13 * s, W, sz(11), C.micro);
+  ctx.fillStyle = pg; ctx.fillRect(0, Y, W, SH);
+  ctx.fillStyle = C.panel;                        // talón desprendible, un tono distinto (del lado contrario al afiche)
+  if (below) ctx.fillRect(xv, perfY, RP, H - perfY); else ctx.fillRect(xv, Y, RP, perfY - Y);
+  paperTexture(ctx, 0, Y, W, SH, rand);
+  deco(ctx, { W, top: Y, bottom: Y + SH, frameTop: below ? perfY + 14 * s : Y + 12 * s, frameBottom: below ? H - 14 * s : perfY - 22 * s, s, rand });
+  const sh = ctx.createLinearGradient(0, edgeY, 0, edgeY + (below ? 14 : -14) * s);   // sombra del afiche en la unión
+  sh.addColorStop(0, 'rgba(0,0,0,.12)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sh; ctx.fillRect(0, below ? edgeY : edgeY - 14 * s, W, 14 * s);
+  microLine(ctx, `${d.company.toUpperCase()}   •   BOLETA N.º ${d.number}   •   ORIGINAL VERIFICABLE EN LÍNEA`, (edgeY + perfY) / 2, W, sz(11), C.micro);
 
   // ---- perforaciones ----
   const NR = 24 * s;
   ctx.fillStyle = notch;
-  for (const [cx, cy] of [[0, perfY], [W, perfY], [xv, 0]]) { ctx.beginPath(); ctx.arc(cx, cy, NR, 0, Math.PI * 2); ctx.fill(); }
+  for (const [cx, cy] of [[0, perfY], [W, perfY], [xv, below ? H : 0]]) { ctx.beginPath(); ctx.arc(cx, cy, NR, 0, Math.PI * 2); ctx.fill(); }
   dashed(ctx, NR + 16 * s, perfY, W - NR - 16 * s, perfY, s);
-  dashed(ctx, xv, NR + 16 * s, xv, perfY - 30 * s, s);
+  if (below) dashed(ctx, xv, perfY + 30 * s, xv, H - NR - 16 * s, s);
+  else dashed(ctx, xv, NR + 16 * s, xv, perfY - 30 * s, s);
 
   // ---- encabezado compacto: logo + empresa ----
   ctx.save();

@@ -138,3 +138,11 @@ test('imagen: el talón conserva el alto de la versión anterior (la imagen mide
   assert.equal(stubHeight(1440, false), 544);
   assert.equal(stubHeight(1440, true), 568);
 });
+
+test('C7: posición del talón (brand.stubPos): solo «bottom» lo baja; cualquier otro valor → arriba', async () => {
+  const { buildBrand } = await import('../site/assets/js/model.js');
+  assert.equal(buildBrand({}).stubPos, 'top', 'API anterior sin el campo → arriba');
+  assert.equal(buildBrand({ stubPos: 'bottom' }).stubPos, 'bottom');
+  assert.equal(buildBrand({ stubPos: 'top' }).stubPos, 'top');
+  assert.equal(buildBrand({ stubPos: 'Inferior' }).stubPos, 'top', 'la API ya lo normaliza: aquí solo vale bottom');
+});

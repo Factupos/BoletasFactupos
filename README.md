@@ -77,6 +77,7 @@ con la propiedad del script `BDG_LEGACY = si`.
 | `Notificaciones!E2` | Imagen de encabezado |
 | `Notificaciones!F2` | Términos y condiciones (URL o hipervínculo) |
 | `Notificaciones!B7` | Tema 1–6: 1 Neón 2099 · 2 Imperio Dorado · 3 Carnaval Pop · 4 Aurora Boreal · 5 Fuego Volcánico · 6 Titanio Cromado (página + talón de la imagen; ver `site/assets/js/themes.js`) |
+| `Notificaciones!C7` | **Opcional:** dónde va el talón del cliente en la imagen compartida: `Inferior` = debajo del afiche; vacío o `Superior` = arriba. El tamaño de la imagen es el mismo en ambos casos (se aplica en ~1 min) |
 | `Notificaciones!AY2` | Enlace https de la página para elegir más números → botón "¡Elige más números!" (vacío = sin botón; se relee cada ~2 min o con `bdgLimpiarCache`) |
 | `Notificaciones!B8` | `No` desactiva términos |
 | `Notificaciones!B9` | **Nuevo, opcional:** mensaje al compartir (variables `{numero} {nombre} {empresa} {abonos} {saldo} {estado} {vence} {enlace}`; `{estado}` solo aparece si hay saldo pendiente) |

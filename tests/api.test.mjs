@@ -247,6 +247,22 @@ test('tema, términos y mensaje desde Notificaciones', () => {
   assert.equal(r.brand.shop, 'https://factupos.github.io/Toyoclasicos/', 'AY2 llega a la página');
 });
 
+test('C7: posición del talón en la imagen («Inferior» → debajo del afiche; vacío, «Superior» u otro → arriba)', () => {
+  const pos = (c7) => {
+    const b = book();
+    b.Notificaciones[6][2] = c7;
+    const g = createGas({ sheets: b, props: { SECRET_KEY: TEST_SECRET }, now: NOW });
+    g.ctx.BDG_CFG.DEV_LOCALHOST = true;
+    return g.request({ t: T(g, '1', '') }).brand.stubPos;
+  };
+  assert.equal(pos(''), 'top', 'vacío → arriba');
+  assert.equal(pos('Superior'), 'top');
+  assert.equal(pos('Inferior'), 'bottom');
+  assert.equal(pos('  INFERIOR '), 'bottom', 'sin importar mayúsculas ni espacios');
+  assert.equal(pos('Abajo'), 'top', 'otro texto → arriba');
+  assert.equal(pos(null), 'top');
+});
+
 test('AY2 (elegir más números): solo https; sin esquema se completa; vacío o inseguro → sin botón', () => {
   const { bdgWebUrl_ } = gas().ctx;
   assert.equal(bdgWebUrl_('https://factupos.github.io/Toyoclasicos/'), 'https://factupos.github.io/Toyoclasicos/');
