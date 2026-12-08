@@ -121,3 +121,20 @@ test('talón de la imagen: datos y sello CANCELADO solo con saldo 0', async () =
   assert.equal(none.participant, 'Sin datos');
   assert.equal(mk({ paid: 1, due: -5 }).stamp, false, 'saldo negativo no es cancelado');
 });
+
+test('imagen: el talón conserva el alto de la versión anterior (la imagen mide lo mismo)', async () => {
+  const { stubHeight } = await import('../site/assets/js/ticket-stub.js');
+  // alto total como lo calculaba la versión con el talón debajo del afiche (misma secuencia de sumas)
+  const antes = (W, P, sello) => {
+    const s = W / 1440, perfY = P + 26 * s, top = perfY + 44 * s, ruleY = top + 76 * s + 24 * s;
+    const boxY = ruleY + 28 * s + 100 * s + 90 * s;
+    return Math.ceil(boxY + 112 * s + (sello ? 68 : 44) * s);
+  };
+  for (let W = 320; W <= 4096; W += 7) {
+    for (const P of [W, Math.round(W * 1.25), Math.round(W * 1.778), 1429]) {
+      for (const sello of [false, true]) assert.equal(P + stubHeight(W, sello), antes(W, P, sello), `${W}×${P} sello=${sello}`);
+    }
+  }
+  assert.equal(stubHeight(1440, false), 544);
+  assert.equal(stubHeight(1440, true), 568);
+});
