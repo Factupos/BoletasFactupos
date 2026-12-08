@@ -63,7 +63,9 @@ test('API ?t=: boleta válida con datos y sello, sin ID del libro ni clave', () 
   const raw = JSON.stringify(res);
   assert.ok(!raw.includes(SHEET_ID), 'no expone el ID del libro');
   assert.ok(!raw.includes(TEST_SECRET), 'no expone la clave');
-  assert.ok(!raw.includes('777'), 'no expone el código de la columna H');
+  // nonce, huella y visualKey son hexadecimal aleatorio (HMAC con nonce): «777» sale ahí por azar ~0,6 % de las veces.
+  const sinAzar = JSON.stringify({ ...res, security: { ...res.security, nonce: '', fingerprint: '', visualKey: '' } });
+  assert.ok(!sinAzar.includes('777'), 'no expone el código de la columna H');
   assert.ok(!T(g, '27', '31/12/2026').includes('777'), 'el código H no viaja legible en la URL');
 });
 
