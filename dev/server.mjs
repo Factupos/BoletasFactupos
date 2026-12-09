@@ -70,7 +70,7 @@ function devIndex() {
 <ul>${links.map(([l, q]) => `<li><a href="/${q}">${l}</a> <code>${q}</code></li>`).join('')}</ul>
 <p>Tema (Notificaciones!B7): ${themes.map((x, i) => `<a href="/dev/theme?n=${i + 1}">${x}</a>`).join(' · ')}</p>
 <p>Talón del cliente en la imagen (Notificaciones!C7): <a href="/dev/talon?p=Superior">Superior</a> · <a href="/dev/talon?p=Inferior">Inferior</a></p>
-<p>«Elige más números» → página del vendedor (B10 = Si · C10 = página de vendedores; la 0027 es del vendedor 80011111): <a href="/dev/vendedor?on=1">activar</a> · <a href="/dev/vendedor?on=0">quitar</a></p>
+<p>«Elige más números» → página del vendedor (B10 = Si · AX2 = página de vendedores; la 0027 es del vendedor 80011111): <a href="/dev/vendedor?on=1">activar</a> · <a href="/dev/vendedor?on=0">quitar</a></p>
 <p>En vivo: <a href="/dev/abonar">abonar $5.000 a la 0027</a></p>
 <p>Imágenes de prueba (E2/B2): <a href="/dev/images?on=0">quitar</a> · <a href="/dev/images?on=1">poner</a></p>
 <p>Control AQ2: <a href="/dev/gate?d=2020-01-01">pausar</a> · <a href="/dev/gate?d=">activar</a></p>`;
@@ -90,9 +90,8 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/dev') { gas.newExecution(); return send(200, devIndex(), 'text/html; charset=utf-8'); }   // enlaces del libro principal
     if (url.pathname === '/dev/theme') { sheets.Notificaciones[6][1] = Number(url.searchParams.get('n')); gas.ctx.bdgLimpiarCache(); return send(302, '', 'text/plain', { Location: '/dev' }); }
     if (url.pathname === '/dev/talon') { sheets.Notificaciones[6][2] = url.searchParams.get('p') || ''; gas.ctx.bdgLimpiarCache(); return send(302, '', 'text/plain', { Location: '/dev' }); }
-    if (url.pathname === '/dev/vendedor') {   // B10 = Si + C10 ficticia: el botón de la 0027 abre la página de su vendedor
-      const on = url.searchParams.get('on') !== '0';
-      sheets.Notificaciones[9][1] = on ? 'Si' : ''; sheets.Notificaciones[9][2] = on ? 'https://factuposvt-demo.github.io/' : '';
+    if (url.pathname === '/dev/vendedor') {   // B10 = Si (AX2 ficticia ya está): el botón de la 0027 abre la página de su vendedor
+      sheets.Notificaciones[9][1] = url.searchParams.get('on') !== '0' ? 'Si' : '';
       gas.ctx.bdgLimpiarCache(); return send(302, '', 'text/plain', { Location: '/dev' });
     }
     if (url.pathname === '/dev/abonar') {   // suma $5.000 a los abonos de la 0027 (probar la actualización en vivo)

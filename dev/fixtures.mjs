@@ -1,7 +1,7 @@
 /**
  * Libro de PRUEBA (datos ficticios) con la misma estructura que el real:
  *  Numero_De_Rifas: A número · C vendedor (cédula) · D nombre · E teléfono · F dirección · H código · L abonos · M saldo
- *  Notificaciones:  B2 afiche · D2 logo · E2 encabezado · F2 términos · B7 tema · B8 términos sí/no · B9 mensaje · B10 página del vendedor (Si) · C10 página de vendedores · AQ2 control · AY2 página para elegir más números
+ *  Notificaciones:  B2 afiche · D2 logo · E2 encabezado · F2 términos · B7 tema · B8 términos sí/no · B9 mensaje · B10 página del vendedor (Si) · AQ2 control · AX2 página de vendedores · AY2 página para elegir más números
  *  Configuracion:   B2 nombre del negocio
  *  Vendedores:      A cédula · B nombre · C celular
  */
@@ -9,6 +9,7 @@ export const TEST_SECRET = 'clave-de-prueba-solo-local';
 
 export function book(base = 'http://localhost:5173') {
   const notif = Array.from({ length: 10 }, () => Array(51).fill(''));
+  notif[1][49] = 'https://factuposvt-demo.github.io/';        // AX2 página de vendedores (VendedoresGit, ficticia)
   notif[1][50] = 'https://factupos.github.io/Toyoclasicos/';   // AY2
   notif[0][1] = 'Fondo';
   notif[1][1] = `${base}/fixtures/poster.png`;
@@ -18,8 +19,7 @@ export function book(base = 'http://localhost:5173') {
   notif[6][1] = 1;
   notif[7][1] = 'Si';
   notif[8][1] = '';
-  notif[9][1] = '';                                    // B10 vacío = botón a AY2 · con «Si», C10 = página de vendedores
-  notif[9][2] = '';                                    // C10
+  notif[9][1] = '';                                    // B10 vacío = botón a AY2 · con «Si», página del vendedor sobre AX2
   notif[1][42] = '';                                   // AQ2 vacío = servidor activo
 
   const row = (n, nombre, tel, dir, codigo, abonos, saldo, vend = '') => [n, '', vend, nombre, tel, dir, '', codigo, '', '', '', abonos, saldo];

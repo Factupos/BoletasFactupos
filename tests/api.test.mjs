@@ -277,39 +277,41 @@ test('AY2 (elegir más números): solo https; sin esquema se completa; vacío o 
   assert.equal(g.request({ t: T(g, '1', '') }).brand.shop, '');
 });
 
-test('B10 = Si + C10: «Elige más números» abre la página del vendedor de la boleta (misma URL que VendedoresGit)', () => {
+test('B10 = Si: «Elige más números» abre la página del vendedor de la boleta sobre AX2 (misma URL que VendedoresGit)', () => {
   const AY2 = 'https://factupos.github.io/Toyoclasicos/';      // página principal: otra aplicación, no entiende view/pv
-  const VEND = 'https://factuposvt-demo.github.io/';           // C10: página de vendedores (VendedoresGit)
+  const VEND = 'https://factuposvt-demo.github.io/';           // AX2: página de vendedores (VendedoresGit)
   const pv = (ced) => hmacHex('PUB|' + ced).slice(0, 16);   // _publicIdFor_ de VendedoresGit con la clave de boletas
   const link = (ced, phone = '573001234567', base = VEND) => base + '?view=public&pv=' + pv(ced) + (phone ? '&p=' + phone : '');
-  const run = (b10, c10 = VEND, edit = () => {}, n = '27') => {
-    const b = book(); b.Notificaciones[9][1] = b10; b.Notificaciones[9][2] = c10; edit(b);
+  const run = (b10, ax2 = VEND, edit = () => {}, n = '27') => {
+    const b = book(); b.Notificaciones[9][1] = b10; b.Notificaciones[1][49] = ax2; edit(b);
     const g = createGas({ sheets: b, props: { SECRET_KEY: TEST_SECRET }, now: NOW });
     g.ctx.BDG_CFG.DEV_LOCALHOST = true;
     return { g, r: g.request({ t: T(g, n, '') }) };
   };
+  assert.equal(book().Notificaciones[1][49], VEND, 'el libro de prueba trae AX2, como los reales');
   const { g, r } = run('Si');
   assert.equal(r.ticket.shop, link('80011111'));
   assert.equal(r.brand.shop, AY2, 'AY2 sigue llegando (vencida/pausa)');
   assert.ok(!JSON.stringify(r).includes('80011111'), 'la cédula del vendedor nunca sale');
+  assert.ok(!JSON.stringify(r.brand).includes('factuposvt'), 'AX2 no viaja suelto en la respuesta');
   assert.ok(g.cacheStore.has('bdg:vend:v1'), 'hoja Vendedores en caché');
   for (const yes of ['sí', ' SI ', 'Sí']) assert.equal(run(yes).r.ticket.shop, link('80011111'), yes);
   for (const no of ['', 'No', 'Siempre', null]) assert.equal(run(no).r.ticket.shop, undefined, String(no));
-  // B10 = Si sin C10 válido → AY2 como siempre (AY2 nunca se usa de base: no es la página de vendedores)
-  for (const c10 of ['', 'http://inseguro.com', 'pagina de vendedores', null]) assert.equal(run('Si', c10).r.ticket.shop, undefined, String(c10));
-  // C10 sin esquema se completa; sin AY2 también funciona (la base es C10)
+  // B10 = Si sin AX2 válida → AY2 como siempre (AY2 nunca se usa de base: no es la página de vendedores)
+  for (const ax2 of ['', 'http://inseguro.com', 'pagina de vendedores', null]) assert.equal(run('Si', ax2).r.ticket.shop, undefined, String(ax2));
+  // AX2 sin esquema se completa; sin AY2 también funciona (la base es AX2)
   assert.equal(run('Si', '  factuposvt-demo.github.io/ ').r.ticket.shop, link('80011111'));
   assert.equal(run('Si', VEND, (b) => { b.Notificaciones[1][50] = ''; }).r.ticket.shop, link('80011111'));
   // sin vendedor en C, vendedor que no está en Vendedores o sin hoja Vendedores → AY2
   assert.equal(run('Si', VEND, () => {}, '1').r.ticket.shop, undefined);
   assert.equal(run('Si', VEND, (b) => { b.Numero_De_Rifas[2][2] = '999'; }).r.ticket.shop, undefined);
   assert.equal(run('Si', VEND, (b) => { delete b.Vendedores; }).r.ticket.shop, undefined);
-  // vendedor sin celular → sin &p; parámetros propios de C10 se conservan, los del vendedor se reemplazan
+  // vendedor sin celular → sin &p; parámetros propios de AX2 se conservan, los del vendedor se reemplazan
   assert.equal(run('Si', VEND, (b) => { b.Numero_De_Rifas[2][2] = '80022222'; }).r.ticket.shop, link('80022222', ''));
   assert.equal(run('Si', 'https://x.github.io/?ui=v2&view=vendor&pv=viejo#top').r.ticket.shop,
     'https://x.github.io/?ui=v2&view=public&pv=' + pv('80011111') + '&p=573001234567');
   // vencida: el botón vuelve a la página principal (sin datos de la boleta)
-  const b = book(); b.Notificaciones[9][1] = 'Si'; b.Notificaciones[9][2] = VEND;
+  const b = book(); b.Notificaciones[9][1] = 'Si';
   const ge = createGas({ sheets: b, props: { SECRET_KEY: TEST_SECRET }, now: NOW });
   const ex = ge.request({ t: T(ge, '27', '30/11/2026') });
   assert.equal(ex.status, 'expired'); assert.equal(ex.ticket, undefined); assert.equal(ex.brand.shop, AY2);
