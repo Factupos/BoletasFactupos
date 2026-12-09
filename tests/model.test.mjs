@@ -52,6 +52,11 @@ test('modelo completo y mensaje para compartir', () => {
   assert.equal(m.brand.shop, '', 'sin AY2 no hay botón');
   assert.equal(toModel({ status: 'ok', brand: { shop: 'https://factupos.github.io/Toyoclasicos/' }, ticket: { number: '0001' } }, {}).brand.shop, 'https://factupos.github.io/Toyoclasicos/');
   assert.equal(toModel({ status: 'ok', brand: { shop: 'http://x.com' }, ticket: { number: '0001' } }, {}).brand.shop, '');
+  // B10 = Si: la página del vendedor de la boleta manda; sin ella (o insegura) → AY2
+  const AY2 = 'https://factupos.github.io/Toyoclasicos/', SELLER = AY2 + '?view=public&pv=0123456789abcdef&p=573001234567';
+  assert.equal(toModel({ status: 'ok', brand: { shop: AY2 }, ticket: { number: '0001', shop: SELLER } }, {}).shop, SELLER);
+  assert.equal(toModel({ status: 'ok', brand: { shop: AY2 }, ticket: { number: '0001' } }, {}).shop, AY2);
+  assert.equal(toModel({ status: 'ok', brand: { shop: AY2 }, ticket: { number: '0001', shop: 'javascript:alert(1)' } }, {}).shop, AY2);
   assert.equal(m.share.filename, 'Boleta-0027-Gran-Rifa-DG.jpg');
   assert.equal(m.share.basename, 'Boleta-0027-Gran-Rifa-DG');
   assert.equal(m.share.text, '🎟️ 0027 · Gran Rifa DG\nJuan Pérez\n💳 *Saldo pendiente:* $ 30.000\nhttps://u.github.io/b/?t=abc');

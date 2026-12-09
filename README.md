@@ -81,8 +81,9 @@ con la propiedad del script `BDG_LEGACY = si`.
 | `Notificaciones!AY2` | Enlace https de la página para elegir más números → botón "¡Elige más números!" (vacío = sin botón; se relee cada ~2 min o con `bdgLimpiarCache`) |
 | `Notificaciones!B8` | `No` desactiva términos |
 | `Notificaciones!B9` | **Nuevo, opcional:** mensaje al compartir (variables `{numero} {nombre} {empresa} {abonos} {saldo} {estado} {vence} {enlace}`; `{estado}` solo aparece si hay saldo pendiente) |
+| `Notificaciones!B10` | **Opcional:** `Si` → el botón "¡Elige más números!" abre la **página del vendedor** de esa boleta (vendedor = cédula de `Numero_De_Rifas!C`, buscado en la hoja `Vendedores`: A cédula · C celular). Mismo enlace que genera VendedoresGit: base `AY2` + `?view=public&pv=<id público>&p=<celular>` (`pv` = HMAC de `PUB\|cédula` con la clave de boletas; la cédula nunca sale). Sin vendedor, vendedor que no está en `Vendedores`, o B10 vacío/`No` → AY2 como siempre. Por eso AY2 debe ser la página de vendedores de la empresa. El enlace llega ya armado con la boleta: el botón abre al instante (Vendedores en caché 10 min; `bdgLimpiarCache` la borra) |
 | `Notificaciones!AQ2` | Fecha de control del servidor (vencida = pausado) |
-| `Numero_De_Rifas` | A número · D nombre · E teléfono · F dirección · H código · L abonos · M saldo |
+| `Numero_De_Rifas` | A número · C vendedor (cédula) · D nombre · E teléfono · F dirección · H código · L abonos · M saldo |
 
 La configuración se guarda en caché 2 minutos. Para ver un cambio al instante: ejecutar `bdgLimpiarCache` en el editor.
 

@@ -105,12 +105,12 @@ export function renderTicket(m, prev = null) {
   renderSeal(m);
   if (prev && prev.ticket) flashChanges(prev.ticket, t);
   $('termsBtn').hidden = !m.brand.terms;
-  renderShop(m.brand.shop);
+  renderShop(m.shop);
   $('actions').hidden = false;
   if (!reduceMotion) tk.classList.add('is-in');
 }
 
-/** Botón "Elige más números" → enlace de Notificaciones!AY2 (vacío = sin botón). */
+/** Botón "Elige más números" → página del vendedor (B10 = Si) o enlace de Notificaciones!AY2 (vacío = sin botón). */
 function renderShop(url) {
   const a = $('shop');
   a.hidden = !url;

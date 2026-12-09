@@ -82,10 +82,12 @@ var BDG_CFG = {
   SHEET_TICKETS: 'Numero_De_Rifas',
   SHEET_NOTIF: 'Notificaciones',
   SHEET_CONF: 'Configuracion',
+  SHEET_VENDORS: 'Vendedores',   // solo con Notificaciones!B10 = Si (página del vendedor)
   // URL pública de la página. Preferible definirla en Script Property BDG_PAGES_URL.
   PAGES_URL: '',
   THEMES: ['neon', 'royal', 'candy', 'aurora', 'tropical', 'chrome'],
   TTL_CONFIG: 60,       // s · configuración del negocio (logo, nombre, tema, AQ2, AY2…)
+  TTL_VENDORS: 600,     // s · hoja Vendedores (cédula → celular) para el enlace del vendedor
   TTL_ROW: 21600,       // s · índice número → fila (se verifica en cada lectura)
   TTL_IMG: 21600,       // s · imágenes del proxy
   IMG_MAX_BYTES: 4 * 1024 * 1024,
@@ -368,6 +370,8 @@ function bdgResolve_(params) {
   }
 
   var ticket = bdgTicketFromRow_(id.numero, row);
+  var sellerShop = cfg.sellerShop ? bdgSellerShop_(cfg.shop, row) : '';   // B10 = Si → página del vendedor de esta boleta
+  if (sellerShop) ticket.shop = sellerShop;
   return {
     status: 'ok',
     brand: brand,
@@ -522,14 +526,14 @@ function bdgConfig_() {
     if (hit) { try { bdgConfig_.v = JSON.parse(hit); return bdgConfig_.v; } catch (e) {} }
   }
   var ss = bdgSs_();
-  var cfg = { company: '', poster: '', logo: '', hero: '', terms: '', theme: BDG_CFG.THEMES[0], stubPos: 'top', shareText: '', gate: '', shop: '' };
+  var cfg = { company: '', poster: '', logo: '', hero: '', terms: '', theme: BDG_CFG.THEMES[0], stubPos: 'top', shareText: '', gate: '', shop: '', sellerShop: false };
 
   var conf = ss.getSheetByName(BDG_CFG.SHEET_CONF);
   if (conf) cfg.company = bdgStr_(conf.getRange('B2').getValue());
 
   var notif = ss.getSheetByName(BDG_CFG.SHEET_NOTIF);
   if (notif) {
-    var v = notif.getRange('B2:F9').getValues();      // una lectura: fila 2 (imágenes) + B7:C9 (opciones)
+    var v = notif.getRange('B2:F10').getValues();     // una lectura: fila 2 (imágenes) + B7:C10 (opciones)
     cfg.poster = bdgImgUrl_(v[0][0]);                 // B2 afiche / premios
     cfg.logo = bdgImgUrl_(v[0][2]);                   // D2 logo
     cfg.hero = bdgImgUrl_(v[0][3]);                   // E2 encabezado
@@ -538,6 +542,7 @@ function bdgConfig_() {
     cfg.stubPos = bdgStubPos_(v[5][1]);                                 // C7 posición del talón en la imagen
     var termsOn = String(v[6][0] || '').trim().toLowerCase() !== 'no'; // B8 "No" desactiva términos
     cfg.shareText = bdgStr_(v[7][0]).slice(0, 600);                    // B9 mensaje al compartir (opcional)
+    cfg.sellerShop = bdgYes_(v[8] ? v[8][0] : '');                     // B10 «Si» → «Elige más números» abre la página del vendedor
     if (termsOn) {
       var f2 = bdgStr_(v[0][4]);
       if (!/^https?:\/\//i.test(f2)) {
@@ -574,6 +579,56 @@ function bdgBrand_(cfg) {
     theme: cfg.theme, stubPos: cfg.stubPos === 'bottom' ? 'bottom' : 'top',
     shareText: cfg.shareText, shop: cfg.shop || ''
   };
+}
+
+/** «Si» / «Sí» (mayúsculas y espacios dan igual). */
+function bdgYes_(v) {
+  return /^s[ií]$/.test(String(v === null || v === undefined ? '' : v).trim().toLowerCase());
+}
+
+/**
+ * Página del vendedor de la boleta (Notificaciones!B10 = Si): la misma URL que genera VendedoresGit
+ * (api_makePublicLink) → base AY2 + ?view=public&pv=<id público opaco>&p=<celular>.
+ * pv = HMAC-SHA256('PUB|' + cédula, clave de boletas) en hex, 16 caracteres (_publicIdFor_ de VendedoresGit;
+ * la clave es la misma: la del visor de boletas). La cédula nunca sale en el enlace.
+ * Sin AY2, sin vendedor en la columna C o vendedor que no está en la hoja Vendedores → '' (botón de siempre).
+ */
+function bdgSellerShop_(base, row) {
+  var ced = row ? bdgStr_(row[2]) : '';
+  if (!base || !ced) return '';
+  var phone = bdgVendors_()[ced];
+  if (phone === undefined) return '';
+  var pid = bdgHmacHex_(bdgSecret_(), 'PUB|' + ced).slice(0, 16);
+  var hash = base.indexOf('#'), url = hash < 0 ? base : base.slice(0, hash);
+  var q = url.indexOf('?'), path = q < 0 ? url : url.slice(0, q);
+  var keep = q < 0 ? [] : url.slice(q + 1).split('&').filter(function (kv) {
+    var k = kv.split('=')[0].toLowerCase();
+    return kv && k !== 'view' && k !== 'pv' && k !== 'p' && k !== 'v';
+  });
+  keep.push('view=public', 'pv=' + pid);
+  if (phone) keep.push('p=' + phone);
+  return path + '?' + keep.join('&');
+}
+
+/** Hoja Vendedores → { cédula: celular (solo dígitos) }; la primera fila de cada cédula manda (igual que VendedoresGit). Caché TTL_VENDORS. */
+function bdgVendors_() {
+  if (bdgVendors_.v && bdgVendors_.ck === bdgCk_('vend:v1')) return bdgVendors_.v;
+  var cache = bdgCache_(), key = bdgCk_('vend:v1'), map = null;
+  if (cache) { var hit = cache.get(key); if (hit) { try { map = JSON.parse(hit); } catch (e) { map = null; } } }
+  if (!map) {
+    map = {};
+    var sh = bdgSs_().getSheetByName(BDG_CFG.SHEET_VENDORS), last = sh ? sh.getLastRow() : 0;
+    if (last >= 2) {
+      var data = sh.getRange(2, 1, last - 1, 3).getValues();       // A cédula · B nombre · C celular
+      for (var i = 0; i < data.length; i++) {
+        var c = bdgStr_(data[i][0]);
+        if (c && !Object.prototype.hasOwnProperty.call(map, c)) map[c] = String(data[i][2] || '').replace(/[^\d]/g, '');
+      }
+    }
+    if (cache) { try { var s = JSON.stringify(map); if (s.length < 95000) cache.put(key, s, BDG_CFG.TTL_VENDORS); } catch (e) {} }
+  }
+  bdgVendors_.v = map; bdgVendors_.ck = key;
+  return map;
 }
 
 /** Enlace web público (AY2): solo https, sin espacios; si falta el esquema se asume https://. */
@@ -761,12 +816,13 @@ function bdgOriginalUrl_(url) {
 function bdgLimpiarCache() {
   var c = bdgCache_(), prev = bdgClient_.v ? bdgClient_.v.id : '';
   if (!c) return 'Caché no disponible';
-  var keys = ['bdg:cfg:v1'];
-  bdgClientes_().forEach(function (id) { if (bdgUseClient_(id)) keys.push(bdgCk_('cfg:v1')); });
+  var keys = ['bdg:cfg:v1', 'bdg:vend:v1'];
+  bdgClientes_().forEach(function (id) { if (bdgUseClient_(id)) keys.push(bdgCk_('cfg:v1'), bdgCk_('vend:v1')); });
   bdgUseClient_(prev);
-  delete bdgConfig_.v;
+  delete bdgConfig_.v; delete bdgVendors_.v;
   keys.forEach(function (k) { c.remove(k); });
-  return 'Caché de configuración limpiada (' + keys.length + (keys.length === 1 ? ' libro)' : ' libros)');
+  var libros = keys.length / 2;   // configuración + vendedores de cada libro
+  return 'Caché de configuración limpiada (' + libros + (libros === 1 ? ' libro)' : ' libros)');
 }
 
 /** Importe a entero. null = ausente; -1 = negativo / no interpretable como deuda. */

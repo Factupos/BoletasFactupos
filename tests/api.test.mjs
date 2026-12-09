@@ -277,6 +277,38 @@ test('AY2 (elegir más números): solo https; sin esquema se completa; vacío o 
   assert.equal(g.request({ t: T(g, '1', '') }).brand.shop, '');
 });
 
+test('B10 = Si: «Elige más números» abre la página del vendedor de la boleta (misma URL que VendedoresGit)', () => {
+  const AY2 = 'https://factupos.github.io/Toyoclasicos/';
+  const pv = (ced) => hmacHex('PUB|' + ced).slice(0, 16);   // _publicIdFor_ de VendedoresGit con la clave de boletas
+  const run = (b10, edit = () => {}, n = '27') => {
+    const b = book(); b.Notificaciones[9][1] = b10; edit(b);
+    const g = createGas({ sheets: b, props: { SECRET_KEY: TEST_SECRET }, now: NOW });
+    g.ctx.BDG_CFG.DEV_LOCALHOST = true;
+    return { g, r: g.request({ t: T(g, n, '') }) };
+  };
+  const { g, r } = run('Si');
+  assert.equal(r.ticket.shop, AY2 + '?view=public&pv=' + pv('80011111') + '&p=573001234567');
+  assert.equal(r.brand.shop, AY2, 'AY2 sigue disponible (vencida/pausa)');
+  assert.ok(!JSON.stringify(r).includes('80011111'), 'la cédula del vendedor nunca sale');
+  assert.ok(g.cacheStore.has('bdg:vend:v1'), 'hoja Vendedores en caché');
+  for (const yes of ['sí', ' SI ', 'Sí']) assert.ok(run(yes).r.ticket.shop, yes);
+  for (const no of ['', 'No', 'Siempre', null]) assert.equal(run(no).r.ticket.shop, undefined, String(no));
+  // sin vendedor en C, vendedor que no está en Vendedores o sin AY2 → botón de siempre
+  assert.equal(run('Si', () => {}, '1').r.ticket.shop, undefined);
+  assert.equal(run('Si', (b) => { b.Numero_De_Rifas[2][2] = '999'; }).r.ticket.shop, undefined);
+  assert.equal(run('Si', (b) => { b.Notificaciones[1][50] = ''; }).r.ticket.shop, undefined);
+  assert.equal(run('Si', (b) => { delete b.Vendedores; }).r.ticket.shop, undefined);
+  // vendedor sin celular → sin &p; parámetros propios de AY2 se conservan, los del vendedor se reemplazan
+  assert.equal(run('Si', (b) => { b.Numero_De_Rifas[2][2] = '80022222'; }).r.ticket.shop, AY2 + '?view=public&pv=' + pv('80022222'));
+  assert.equal(run('Si', (b) => { b.Notificaciones[1][50] = 'https://x.github.io/?ui=v2&view=vendor&pv=viejo#top'; }).r.ticket.shop,
+    'https://x.github.io/?ui=v2&view=public&pv=' + pv('80011111') + '&p=573001234567');
+  // vencida: el botón vuelve a la página principal (sin datos de la boleta)
+  const b = book(); b.Notificaciones[9][1] = 'Si';
+  const ge = createGas({ sheets: b, props: { SECRET_KEY: TEST_SECRET }, now: NOW });
+  const ex = ge.request({ t: T(ge, '27', '30/11/2026') });
+  assert.equal(ex.status, 'expired'); assert.equal(ex.ticket, undefined);
+});
+
 test('enlaces de Drive se convierten en imagen directa', () => {
   const { bdgImgUrl_ } = gas().ctx;
   assert.equal(bdgImgUrl_('https://drive.google.com/file/d/AbC_12-x/view?usp=sharing'), 'https://drive.google.com/thumbnail?id=AbC_12-x&sz=w1600');

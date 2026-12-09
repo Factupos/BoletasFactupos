@@ -97,8 +97,10 @@ export function toModel(res, { pageUrl = '', shareTemplate = '' } = {}) {
     issuedEpoch: num(s.issuedEpoch)
   };
   const template = brand.shareText || shareTemplate;
+  // B10 = Si: «Elige más números» abre la página del vendedor de esta boleta (si no, AY2).
+  const shop = safeUrl(res.ticket && res.ticket.shop, true) || brand.shop;
   return {
-    ...base, ticket, security,
+    ...base, ticket, security, shop,
     share: {
       title: `Boleta ${ticket.number} · ${brand.company}`,
       basename: `Boleta-${ticket.number}-${slug(brand.company)}`,
