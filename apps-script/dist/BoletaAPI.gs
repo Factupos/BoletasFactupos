@@ -370,7 +370,7 @@ function bdgResolve_(params) {
   }
 
   var ticket = bdgTicketFromRow_(id.numero, row);
-  var sellerShop = cfg.sellerShop ? bdgSellerShop_(cfg.shop, row) : '';   // B10 = Si → página del vendedor de esta boleta
+  var sellerShop = cfg.seller ? bdgSellerShop_(cfg.seller, row) : '';     // B10 = Si + C10 → página del vendedor de esta boleta
   if (sellerShop) ticket.shop = sellerShop;
   return {
     status: 'ok',
@@ -526,7 +526,7 @@ function bdgConfig_() {
     if (hit) { try { bdgConfig_.v = JSON.parse(hit); return bdgConfig_.v; } catch (e) {} }
   }
   var ss = bdgSs_();
-  var cfg = { company: '', poster: '', logo: '', hero: '', terms: '', theme: BDG_CFG.THEMES[0], stubPos: 'top', shareText: '', gate: '', shop: '', sellerShop: false };
+  var cfg = { company: '', poster: '', logo: '', hero: '', terms: '', theme: BDG_CFG.THEMES[0], stubPos: 'top', shareText: '', gate: '', shop: '', seller: '' };
 
   var conf = ss.getSheetByName(BDG_CFG.SHEET_CONF);
   if (conf) cfg.company = bdgStr_(conf.getRange('B2').getValue());
@@ -542,7 +542,12 @@ function bdgConfig_() {
     cfg.stubPos = bdgStubPos_(v[5][1]);                                 // C7 posición del talón en la imagen
     var termsOn = String(v[6][0] || '').trim().toLowerCase() !== 'no'; // B8 "No" desactiva términos
     cfg.shareText = bdgStr_(v[7][0]).slice(0, 600);                    // B9 mensaje al compartir (opcional)
-    cfg.sellerShop = bdgYes_(v[8] ? v[8][0] : '');                     // B10 «Si» → «Elige más números» abre la página del vendedor
+    if (v[8] && bdgYes_(v[8][0])) {                                     // B10 «Si» → «Elige más números» abre la página del vendedor
+      cfg.seller = bdgWebUrl_(v[8][1]);                                 // C10 página de vendedores de la empresa (no es AY2)
+      if (!cfg.seller && bdgStr_(v[8][1])) {
+        try { var rs = notif.getRange('C10').getRichTextValue(); if (rs && rs.getLinkUrl()) cfg.seller = bdgWebUrl_(rs.getLinkUrl()); } catch (e) {}
+      }
+    }
     if (termsOn) {
       var f2 = bdgStr_(v[0][4]);
       if (!/^https?:\/\//i.test(f2)) {
@@ -588,10 +593,11 @@ function bdgYes_(v) {
 
 /**
  * Página del vendedor de la boleta (Notificaciones!B10 = Si): la misma URL que genera VendedoresGit
- * (api_makePublicLink) → base AY2 + ?view=public&pv=<id público opaco>&p=<celular>.
+ * (api_makePublicLink) → base C10 (página de vendedores de la empresa) + ?view=public&pv=<id público opaco>&p=<celular>.
+ * AY2 no sirve de base: suele ser otra página (catálogo principal) que no entiende view/pv.
  * pv = HMAC-SHA256('PUB|' + cédula, clave de boletas) en hex, 16 caracteres (_publicIdFor_ de VendedoresGit;
  * la clave es la misma: la del visor de boletas). La cédula nunca sale en el enlace.
- * Sin AY2, sin vendedor en la columna C o vendedor que no está en la hoja Vendedores → '' (botón de siempre).
+ * Sin C10, sin vendedor en la columna C o vendedor que no está en la hoja Vendedores → '' (botón a AY2, como siempre).
  */
 function bdgSellerShop_(base, row) {
   var ced = row ? bdgStr_(row[2]) : '';
