@@ -63,7 +63,8 @@ function devIndex() {
     ['Empresa "demo" (otro libro y clave) · 0027', `demo/?k=${gas.ctx.bdgHmacHex_(DEMO_KEY, '0027')}&CD=777`],
     ['Empresa "demo" con el enlace del libro principal (debe fallar)', `demo/?k=${gas.ctx.bdgHmacHex_(TEST_SECRET, '0027')}&CD=777`]
   ];
-  const themes = ['Neón 2099', 'Imperio Dorado', 'Carnaval Pop', 'Aurora Boreal', 'Fuego Volcánico', 'Titanio Cromado'];
+  const themes = ['Neón 2099', 'Imperio Dorado', 'Carnaval Pop', 'Aurora Boreal', 'Fuego Volcánico', 'Titanio Cromado',
+    'Esmeralda Mística', 'Atlántida', 'Mil y Una Noches', 'Gran Premio', 'Samurái Carmesí', 'Olimpo'];
   return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BoletasDG · dev</title>
 <style>body{font:15px system-ui;background:#0b0f1e;color:#e8ecff;max-width:720px;margin:auto;padding:24px}a{color:#7af0ff}li{margin:8px 0}code{color:#9aa3c7}</style>
 <h1>BoletasDG · enlaces de prueba</h1><p>API local ejecutando <code>apps-script/src</code> con datos ficticios.</p>

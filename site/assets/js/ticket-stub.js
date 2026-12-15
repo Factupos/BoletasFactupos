@@ -265,8 +265,127 @@ function band(ctx, y, W, h, stops) {
   ctx.fillStyle = g; ctx.fillRect(0, y, W, h);
 }
 
-/** Papel entre `top` y `bottom` (franja del tema en su borde superior); marcos y esquinas entre `frameTop` y `frameBottom`. */
-function deco(ctx, { W, top, bottom, frameTop, frameBottom, s, rand }) {
+function glint(ctx, x, y, r, color) {            // destello de cuatro puntas
+  ctx.fillStyle = color; ctx.beginPath();
+  ctx.moveTo(x, y - r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.quadraticCurveTo(x, y, x, y + r);
+  ctx.quadraticCurveTo(x, y, x - r, y); ctx.quadraticCurveTo(x, y, x, y - r); ctx.fill();
+}
+
+function octagon(ctx, x1, y1, x2, y2, k) {       // rectángulo con las esquinas biseladas (talla esmeralda)
+  ctx.beginPath();
+  ctx.moveTo(x1 + k, y1); ctx.lineTo(x2 - k, y1); ctx.lineTo(x2, y1 + k); ctx.lineTo(x2, y2 - k);
+  ctx.lineTo(x2 - k, y2); ctx.lineTo(x1 + k, y2); ctx.lineTo(x1, y2 - k); ctx.lineTo(x1, y1 + k); ctx.closePath();
+}
+
+function star8(ctx, x, y, r) {                   // estrella de ocho puntas (dos cuadrados cruzados) de la celosía
+  ctx.moveTo(x + r, y);
+  for (let k = 1; k <= 16; k++) { const a = k * Math.PI / 8, q = k % 2 ? r * 0.765 : r; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+  ctx.closePath();
+}
+
+/** Arco de herradura apuntado: lados en cx ± hw desde `yb` hasta el arranque `ys`, clave en `ya`. */
+function archPath(ctx, cx, hw, ya, ys, yb) {
+  const rise = ys - ya;
+  ctx.beginPath();
+  ctx.moveTo(cx - hw, yb); ctx.lineTo(cx - hw, ys);
+  ctx.bezierCurveTo(cx - hw, ys - rise * 0.62, cx - hw * 0.36, ya + rise * 0.16, cx, ya);
+  ctx.bezierCurveTo(cx + hw * 0.36, ya + rise * 0.16, cx + hw, ys - rise * 0.62, cx + hw, ys);
+  ctx.lineTo(cx + hw, yb);
+}
+
+/** Rama de laurel sobre un arco (ángulos a0 → a1, las hojas miran hacia la punta). */
+function laurelBranch(ctx, cx, cy, R, a0, a1, s, fill, berry) {
+  const n = 12, dir = Math.sign(a1 - a0);
+  ctx.strokeStyle = fill; ctx.lineWidth = 2.6 * s; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(cx, cy, R, a0, a1, dir < 0); ctx.stroke();
+  ctx.fillStyle = fill;
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1), a = a0 + (a1 - a0) * t, k = 1 - 0.4 * t;
+    const x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R, tang = a + dir * Math.PI / 2;
+    for (const side of [1, -1]) {
+      const ang = tang + side * 0.62, L = 15 * s * k;
+      ctx.beginPath(); ctx.ellipse(x + Math.cos(ang) * L * 0.95, y + Math.sin(ang) * L * 0.95, L, 5.4 * s * k, ang, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  const tx = cx + Math.cos(a1) * R, ty = cy + Math.sin(a1) * R, ta = a1 + dir * Math.PI / 2;
+  ctx.beginPath(); ctx.ellipse(tx + Math.cos(ta) * 9 * s, ty + Math.sin(ta) * 9 * s, 10 * s, 3.8 * s, ta, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = berry;
+  for (const t of [0.22, 0.5, 0.74]) {
+    const a = a0 + (a1 - a0) * t + dir * 0.05, r = R - 17 * s;
+    ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 3.6 * s * (1 - 0.3 * t), 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+/** Ensō: trazo de pincel que nace grueso, adelgaza y deja el círculo abierto; cerdas secas al final. */
+function enso(ctx, cx, cy, r, w, a0, span, color, dry, rand) {
+  const n = 140, outer = [], inner = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, a = a0 + span * t;
+    const ww = w * (t < 0.06 ? 0.6 + t / 0.06 * 0.4 : 1 - 0.72 * Math.pow((t - 0.06) / 0.94, 1.8)) * (0.94 + rand() * 0.12);
+    const q = r + Math.sin(t * 7 + 0.5) * w * 0.12;
+    outer.push([cx + Math.cos(a) * (q + ww / 2), cy + Math.sin(a) * (q + ww / 2)]);
+    inner.push([cx + Math.cos(a) * (q - ww / 2), cy + Math.sin(a) * (q - ww / 2)]);
+  }
+  ctx.fillStyle = color; ctx.beginPath();
+  outer.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+  inner.reverse().forEach(([x, y]) => ctx.lineTo(x, y));
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = dry; ctx.lineCap = 'round';
+  for (let j = 0; j < 7; j++) {
+    const off = (rand() - 0.5) * w * 0.6, from = 0.45 + rand() * 0.3;
+    ctx.lineWidth = (0.8 + rand() * 1.4) * w / 22;
+    ctx.beginPath(); ctx.arc(cx, cy, r + off, a0 + span * from, a0 + span * (from + 0.12 + rand() * 0.25)); ctx.stroke();
+  }
+}
+
+/** Olas seigaiha: cada abanico tapa al de atrás (capa aparte para no borrar el papel). */
+function seigaiha(ctx, y0, W, h, r, color, lw) {
+  const c = document.createElement('canvas');
+  c.width = Math.ceil(W); c.height = Math.ceil(h);
+  const g = c.getContext('2d');
+  g.lineWidth = lw; g.strokeStyle = color;
+  for (let row = 0, y = r * 0.6; y < h + r; row++, y += r / 2) {
+    for (let x = (row % 2) * r; x < W + r; x += r * 2) {
+      g.globalCompositeOperation = 'destination-out';
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      g.globalCompositeOperation = 'source-over';
+      for (const k of [1, 0.7, 0.4]) { g.beginPath(); g.arc(x, y, r * k - lw, Math.PI, 0); g.stroke(); }
+    }
+  }
+  g.globalCompositeOperation = 'destination-in';  // se desvanece hacia arriba
+  const f = g.createLinearGradient(0, 0, 0, h);
+  f.addColorStop(0, 'rgba(0,0,0,0)'); f.addColorStop(0.6, 'rgba(0,0,0,1)');
+  g.fillStyle = f; g.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(c, 0, y0);
+}
+
+/** Greca griega entre x1 y x2 (módulo 24×16 escalado a `hb` de alto), centrada. */
+function meander(ctx, x1, x2, y, hb, color, lw) {
+  const k = hb / 16, u = 24 * k, n = Math.floor((x2 - x1) / u), x0 = (x1 + x2) / 2 - n * u / 2;
+  ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
+  ctx.beginPath();
+  ctx.moveTo(x0, y + 1.2 * k); ctx.lineTo(x0 + n * u, y + 1.2 * k);
+  ctx.moveTo(x0, y + 14.8 * k); ctx.lineTo(x0 + n * u, y + 14.8 * k);
+  for (let i = 0, x = x0; i < n; i++, x += u) {
+    ctx.moveTo(x + 3 * k, y + 14.8 * k); ctx.lineTo(x + 3 * k, y + 4.2 * k); ctx.lineTo(x + 17 * k, y + 4.2 * k);
+    ctx.lineTo(x + 17 * k, y + 11.5 * k); ctx.lineTo(x + 8.5 * k, y + 11.5 * k); ctx.lineTo(x + 8.5 * k, y + 7.6 * k); ctx.lineTo(x + 13 * k, y + 7.6 * k);
+  }
+  ctx.stroke();
+}
+
+/** Veta de mármol: recorrido que serpentea en diagonal. */
+function vein(ctx, x, y, ang, steps, step, w, color, rand) {
+  ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(x, y);
+  for (let i = 0; i < steps; i++) { ang += (rand() - 0.5) * 0.55; x += Math.cos(ang) * step; y += Math.sin(ang) * step; ctx.lineTo(x, y); }
+  ctx.stroke();
+}
+
+/**
+ * Papel entre `top` y `bottom` (franja del tema en su borde superior); marcos y esquinas entre `frameTop` y `frameBottom`.
+ * `below`: talón debajo del afiche (su borde libre es el inferior). `slot`: centro del número (cx, numY, numH) y del QR (qx, qy, QR).
+ */
+function deco(ctx, { W, top, bottom, frameTop, frameBottom, s, rand, below, slot }) {
   const h = bottom - top;
   ctx.save();
   ctx.beginPath(); ctx.rect(0, top, W, h); ctx.clip();
@@ -346,6 +465,168 @@ function deco(ctx, { W, top, bottom, frameTop, frameBottom, s, rand }) {
       ctx.fillStyle = g; ctx.fillRect(0, top, W, h);
       band(ctx, top, W, 7 * s, ['#ff9ad5', '#9be7ff', '#b6ffb0', '#fff3a1', '#c7a6ff', '#ff9ad5']);
       ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fillRect(0, top + 7 * s, W, 1.5 * s);
+      break;
+    }
+    case 'emerald': {                                // talla esmeralda: marco octogonal, talla alrededor del QR, luciérnagas
+      glowBlob(ctx, W * 0.1, top, 620 * s, 'rgba(22,185,129,.22)');
+      glowBlob(ctx, slot.qx, slot.qy, 340 * s, 'rgba(63,215,155,.16)');
+      glowBlob(ctx, W * 0.55, bottom + 90 * s, 700 * s, 'rgba(4,120,87,.32)');
+      for (let i = 0; i < 38; i++) {
+        const x = rand() * W, y = top + rand() * h, r = (1.2 + rand() * 2) * s;
+        glowBlob(ctx, x, y, r * 7, 'rgba(217,255,122,.13)');
+        ctx.fillStyle = `rgba(244,255,194,${0.4 + rand() * 0.45})`;
+        ctx.beginPath(); ctx.arc(x, y, r * 0.55, 0, Math.PI * 2); ctx.fill();
+      }
+      band(ctx, top, W, 6 * s, ['#046c4a', '#3fd79b', '#f3fff9', '#16b981', '#046c4a']);
+      ctx.lineJoin = 'miter';
+      ctx.strokeStyle = 'rgba(124,233,191,.72)'; ctx.lineWidth = 2.5 * s;
+      octagon(ctx, 16 * s, frameTop, W - 16 * s, frameBottom, 30 * s); ctx.stroke();
+      ctx.strokeStyle = 'rgba(124,233,191,.26)'; ctx.lineWidth = 1.2 * s;
+      octagon(ctx, 25 * s, frameTop + 9 * s, W - 25 * s, frameBottom - 9 * s, 26 * s); ctx.stroke();
+      const hw = slot.QR / 2 + 50 * s, qt = slot.qy - slot.QR / 2 - 28 * s, qb = slot.qy + slot.QR / 2 + 92 * s;
+      ctx.strokeStyle = 'rgba(124,233,191,.55)'; ctx.lineWidth = 2 * s;
+      octagon(ctx, slot.qx - hw, qt, slot.qx + hw, qb, 40 * s); ctx.stroke();
+      ctx.strokeStyle = 'rgba(124,233,191,.2)'; ctx.lineWidth = 1.2 * s;
+      octagon(ctx, slot.qx - hw + 8 * s, qt + 8 * s, slot.qx + hw - 8 * s, qb - 8 * s, 36 * s); ctx.stroke();
+      for (const [x, y, r] of [[slot.qx - hw + 40 * s, qt, 16], [slot.qx + hw, qt + 40 * s, 11], [W - 16 * s - 30 * s, frameTop, 18], [16 * s, frameBottom - 30 * s, 13]]) {
+        glowBlob(ctx, x, y, r * 2.4 * s, 'rgba(181,245,214,.35)'); glint(ctx, x, y, r * s, 'rgba(240,255,248,.95)');
+      }
+      break;
+    }
+    case 'atlantis': {                               // rayos de sol bajo el agua, luz cáustica, anillos de la Atlántida, burbujas
+      glowBlob(ctx, W * 0.5, top - 80 * s, 1000 * s, 'rgba(170,232,255,.16)');
+      for (let i = 0; i < 10; i++) {
+        const x = W * (i / 10) + rand() * 80 * s, w0 = (18 + rand() * 34) * s, sk = (150 + rand() * 90) * s;
+        const g = ctx.createLinearGradient(0, top, 0, bottom);
+        g.addColorStop(0, `rgba(190,236,255,${0.07 + rand() * 0.07})`); g.addColorStop(1, 'rgba(190,236,255,0)');
+        ctx.fillStyle = g; ctx.beginPath();
+        ctx.moveTo(x, top); ctx.lineTo(x + w0, top); ctx.lineTo(x + w0 * 2.4 + sk, bottom); ctx.lineTo(x + sk, bottom); ctx.fill();
+      }
+      const cell = 66 * s, cols = Math.ceil(W / cell) + 2, rows = Math.ceil(h / cell) + 2, P = [], Q = [];
+      for (let r = 0; r < rows; r++) { P.push([]); for (let c = 0; c < cols; c++) P[r].push([(c - 0.5 + rand() * 0.7) * cell, top + (r - 0.5 + rand() * 0.7) * cell]); }
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) for (const [r2, c2] of [[r, c + 1], [r + 1, c]]) {
+        if (r2 < rows && c2 < cols) Q.push([P[r][c], P[r2][c2], (rand() - 0.5) * cell * 0.55, (rand() - 0.5) * cell * 0.55]);
+      }
+      ctx.lineCap = 'round';
+      for (const [lw, al] of [[5 * s, 0.035], [1.6 * s, 0.085]]) {   // más viva arriba, cerca de la superficie
+        const cg = ctx.createLinearGradient(0, top, 0, bottom);
+        cg.addColorStop(0, `rgba(201,241,255,${al})`); cg.addColorStop(1, `rgba(201,241,255,${al * 0.35})`);
+        ctx.lineWidth = lw; ctx.strokeStyle = cg; ctx.beginPath();
+        for (const [[x1, y1], [x2, y2], jx, jy] of Q) { ctx.moveTo(x1, y1); ctx.quadraticCurveTo((x1 + x2) / 2 + jx, (y1 + y2) / 2 + jy, x2, y2); }
+        ctx.stroke();
+      }
+      for (let i = 0; i < 26; i++) {
+        const x = rand() * W, y = top + h * (0.25 + rand() * 0.75), r = (3 + rand() * 9) * s;
+        if (Math.abs(x - slot.qx) < 190 * s && y > slot.qy - 130 * s) continue;   // sin burbujas sobre el QR ni su leyenda
+        ctx.strokeStyle = 'rgba(201,241,255,.3)'; ctx.lineWidth = 1.3 * s;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.22, 0, Math.PI * 2); ctx.fill();
+      }
+      band(ctx, top, W, 5 * s, ['#1d4fd8', '#6fd6ff', '#ffffff', '#6fd6ff', '#1d4fd8']);
+      ctx.strokeStyle = 'rgba(111,214,255,.5)'; ctx.lineWidth = 2.2 * s;
+      rr(ctx, 16 * s, frameTop, W - 32 * s, frameBottom - frameTop, 22 * s); ctx.stroke();
+      ctx.strokeStyle = 'rgba(111,214,255,.18)'; ctx.lineWidth = 1.2 * s;
+      rr(ctx, 24 * s, frameTop + 8 * s, W - 48 * s, frameBottom - frameTop - 16 * s, 16 * s); ctx.stroke();
+      const R0 = slot.QR / 2 + 50 * s;                // anillos concéntricos que se desvanecen antes de la leyenda
+      for (const [r, lw, al] of [[R0, 2.6, 0.6], [R0 + 13 * s, 1.4, 0.3], [R0 + 22 * s, 1, 0.16]]) {
+        const g = ctx.createLinearGradient(0, slot.qy - r, 0, slot.qy + r);
+        g.addColorStop(0, `rgba(111,214,255,${al})`); g.addColorStop(0.72, `rgba(111,214,255,${al})`); g.addColorStop(0.86, 'rgba(111,214,255,0)');
+        ctx.strokeStyle = g; ctx.lineWidth = lw * s; ctx.beginPath(); ctx.arc(slot.qx, slot.qy, r, 0, Math.PI * 2); ctx.stroke();
+      }
+      break;
+    }
+    case 'arabia': {                                 // atardecer, celosía de estrellas, arco de herradura que enmarca el QR
+      glowBlob(ctx, slot.qx, bottom + 30 * s, 560 * s, 'rgba(255,150,40,.30)');
+      glowBlob(ctx, W * 0.3, bottom + 160 * s, 820 * s, 'rgba(255,122,26,.20)');
+      glowBlob(ctx, W * 0.06, top, 440 * s, 'rgba(156,43,52,.28)');
+      const g = 70 * s, r = 20 * s;
+      ctx.strokeStyle = 'rgba(255,179,71,.09)'; ctx.lineWidth = 1.4 * s; ctx.beginPath();
+      for (let y = top + g / 2; y < bottom + g; y += g) for (let x = g / 2; x < W + g; x += g) {
+        star8(ctx, x, y, r);
+        ctx.moveTo(x + r, y); ctx.lineTo(x + g - r, y); ctx.moveTo(x, y + r); ctx.lineTo(x, y + g - r);
+      }
+      ctx.stroke();
+      band(ctx, top, W, 6 * s, ['#9c3a0a', '#ff7a1a', '#ffe6b8', '#ff7a1a', '#9c3a0a']);
+      ctx.strokeStyle = 'rgba(255,179,71,.62)'; ctx.lineWidth = 2.2 * s; ctx.strokeRect(16 * s, frameTop, W - 32 * s, frameBottom - frameTop);
+      ctx.strokeStyle = 'rgba(255,179,71,.24)'; ctx.lineWidth = 1.2 * s; ctx.strokeRect(24 * s, frameTop + 8 * s, W - 48 * s, frameBottom - frameTop - 16 * s);
+      ctx.fillStyle = '#ffc46b';
+      for (const [x, y] of [[16 * s, frameTop], [W - 16 * s, frameTop], [16 * s, frameBottom], [W - 16 * s, frameBottom]]) { ctx.beginPath(); star8(ctx, x, y, 13 * s); ctx.fill(); }
+      const qt = slot.qy - slot.QR / 2, hw = slot.QR / 2 + 62 * s, ya = qt - 46 * s, ys = qt + 26 * s, yb = slot.qy + slot.QR / 2 + 100 * s;
+      glowBlob(ctx, slot.qx, ya + 60 * s, 230 * s, 'rgba(255,190,90,.16)');
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(255,196,107,.62)'; ctx.lineWidth = 2.4 * s; archPath(ctx, slot.qx, hw, ya, ys, yb); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,196,107,.26)'; ctx.lineWidth = 1.2 * s; archPath(ctx, slot.qx, hw - 9 * s, ya + 11 * s, ys + 4 * s, yb); ctx.stroke();
+      ctx.fillStyle = '#ffc46b'; ctx.beginPath(); star8(ctx, slot.qx, ya - 2 * s, 7 * s); ctx.fill();
+      break;
+    }
+    case 'granpremio': {                             // pintura amarilla con barniz, bandera a cuadros, chevrones hacia el QR
+      const gl = ctx.createLinearGradient(W * 0.4, top, W * 0.7, bottom);
+      gl.addColorStop(0, 'rgba(255,255,255,0)'); gl.addColorStop(0.42, 'rgba(255,255,255,.5)'); gl.addColorStop(0.5, 'rgba(255,255,255,.1)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = gl; ctx.fillRect(0, top, W, h);
+      ctx.fillStyle = 'rgba(0,0,0,.06)';
+      for (let i = 0; i < 9; i++) {
+        const y = top + h * (0.1 + rand() * 0.8), x = W * (0.2 + rand() * 0.4), L = (160 + rand() * 320) * s, t = (2 + rand() * 4) * s;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + L, y - L * 0.16); ctx.lineTo(x + L, y - L * 0.16 + t); ctx.lineTo(x, y + t); ctx.fill();
+      }
+      const q = 11 * s, y0 = below ? bottom - 2 * q : top;
+      for (let r = 0; r < 2; r++) for (let x = 0, c = 0; x < W; x += q, c++) {
+        ctx.fillStyle = (c + r) % 2 ? '#ffffff' : '#111111'; ctx.fillRect(x, y0 + r * q, q + 0.5, q + 0.5);
+      }
+      ctx.fillStyle = '#111111'; ctx.fillRect(0, below ? y0 - 2 * s : y0 + 2 * q, W, 2 * s);
+      const ft = below ? frameTop : frameTop + 18 * s, fb = below ? frameBottom - 18 * s : frameBottom;
+      corners(ctx, 18 * s, ft, W - 18 * s, fb, 46 * s, 5 * s, ['#111111']);
+      ctx.lineWidth = 7 * s; ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 3; i++) {
+          const x = slot.qx + side * (slot.QR / 2 + 22 * s + (2 - i) * 20 * s), w = -side * 14 * s;
+          ctx.strokeStyle = `rgba(17,17,17,${[0.9, 0.55, 0.28][2 - i]})`;
+          ctx.beginPath(); ctx.moveTo(x, slot.qy - 22 * s); ctx.lineTo(x + w, slot.qy); ctx.lineTo(x, slot.qy + 22 * s); ctx.stroke();
+        }
+      }
+      break;
+    }
+    case 'samurai': {                                // washi: laca roja, olas seigaiha, ensō de tinta alrededor del QR, pétalos
+      glowBlob(ctx, W * 0.92, top, 520 * s, 'rgba(193,18,31,.10)');
+      seigaiha(ctx, bottom - 150 * s, W, 150 * s, 30 * s, 'rgba(176,18,29,.17)', 1.6 * s);
+      for (let i = 0; i < 14; i++) {
+        const x = rand() * W, y = top + rand() * h, r = (7 + rand() * 7) * s, a = rand() * Math.PI * 2;
+        ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+        ctx.fillStyle = `rgba(255,${150 + Math.round(rand() * 40)},${172 + Math.round(rand() * 28)},${0.45 + rand() * 0.35})`;
+        ctx.beginPath(); ctx.moveTo(0, -r);
+        ctx.bezierCurveTo(r * 0.95, -r * 0.55, r * 0.7, r * 0.85, 0, r); ctx.bezierCurveTo(-r * 0.7, r * 0.85, -r * 0.95, -r * 0.55, 0, -r);
+        ctx.fill(); ctx.restore();
+      }
+      band(ctx, top, W, 7 * s, ['#6a040f', '#c1121f', '#e3262f', '#c1121f', '#6a040f']);
+      ctx.fillStyle = '#1a0d0a'; ctx.fillRect(0, top + 7 * s, W, 2 * s);
+      ctx.strokeStyle = 'rgba(176,18,29,.62)'; ctx.lineWidth = 2.2 * s; ctx.strokeRect(16 * s, frameTop, W - 32 * s, frameBottom - frameTop);
+      ctx.strokeStyle = 'rgba(26,13,10,.18)'; ctx.lineWidth = 1 * s; ctx.strokeRect(23 * s, frameTop + 7 * s, W - 46 * s, frameBottom - frameTop - 14 * s);
+      enso(ctx, slot.qx, slot.qy, slot.QR / 2 + 30 * s, 26 * s, Math.PI * 0.71, Math.PI * 1.58, 'rgba(26,13,10,.88)', 'rgba(250,240,228,.55)', rand);
+      break;
+    }
+    case 'olympus': {                                // mármol, greca en el borde libre, marco de oro, laurel alrededor del QR
+      ctx.shadowColor = 'rgba(110,98,80,.25)'; ctx.shadowBlur = 10 * s;
+      for (let i = 0; i < 7; i++) vein(ctx, -40 * s, top + rand() * h, -0.4 + rand() * 0.8, 72, 22 * s, (2 + rand() * 6) * s, `rgba(110,98,80,${0.04 + rand() * 0.05})`, rand);
+      ctx.shadowBlur = 0;
+      for (let i = 0; i < 9; i++) vein(ctx, rand() * W, top + rand() * h, -0.5 + rand(), 18 + Math.round(rand() * 24), 14 * s, (0.8 + rand() * 0.8) * s, `rgba(110,98,80,${0.1 + rand() * 0.08})`, rand);
+      for (let i = 0; i < 3; i++) vein(ctx, rand() * W * 0.6, top + rand() * h, -0.3 + rand() * 0.6, 40, 16 * s, 1.3 * s, 'rgba(201,162,63,.42)', rand);
+      glowBlob(ctx, slot.cx, slot.numY + slot.numH / 2, 380 * s, 'rgba(255,226,140,.32)');
+      band(ctx, top, W, 5 * s, ['#8c6a1c', '#e8c766', '#fff2c2', '#c9a23f', '#8c6a1c']);
+      const hb = 14 * s, my = below ? frameBottom - hb + 2 * s : frameTop - 2 * s;
+      meander(ctx, 16 * s, W - 16 * s, my, hb, '#b8902f', 1.6 * s);
+      const fy1 = below ? frameTop : my + hb / 2, fy2 = below ? my + hb / 2 : frameBottom;
+      ctx.strokeStyle = 'rgba(184,144,47,.8)'; ctx.lineWidth = 2.2 * s; ctx.lineCap = 'butt';
+      ctx.beginPath();
+      ctx.moveTo(16 * s, fy1); ctx.lineTo(16 * s, fy2); ctx.moveTo(W - 16 * s, fy1); ctx.lineTo(W - 16 * s, fy2);
+      if (below) { ctx.moveTo(16 * s, fy1); ctx.lineTo(W - 16 * s, fy1); } else { ctx.moveTo(16 * s, fy2); ctx.lineTo(W - 16 * s, fy2); }
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(184,144,47,.38)'; ctx.lineWidth = 1 * s;
+      ctx.strokeRect(24 * s, (below ? fy1 : my + hb) + 8 * s, W - 48 * s, (below ? my : fy2) - (below ? fy1 : my + hb) - 16 * s);
+      const gg = ctx.createLinearGradient(0, slot.qy - 170 * s, 0, slot.qy + 170 * s);
+      gg.addColorStop(0, '#f7e3a1'); gg.addColorStop(0.45, '#d4a437'); gg.addColorStop(1, '#8c6a1c');
+      ctx.shadowColor = 'rgba(110,81,18,.3)'; ctx.shadowBlur = 3 * s; ctx.shadowOffsetY = 1.5 * s;
+      const R = slot.QR / 2 + 58 * s, d2r = Math.PI / 180;
+      laurelBranch(ctx, slot.qx, slot.qy, R, 142 * d2r, 228 * d2r, s, gg, '#b8862b');
+      laurelBranch(ctx, slot.qx, slot.qy, R, 38 * d2r, -48 * d2r, s, gg, '#b8862b');
       break;
     }
   }
@@ -429,6 +710,14 @@ export async function buildPosterTicket(poster, m, { logo = null, quality = 0.95
   const aY = O + 233 * s, vY = O + 260 * s;       // dirección / teléfono
   const boxY = O + 322 * s, boxH = 148 * s;       // abonos / saldo
 
+  // talón derecho: número arriba; QR centrado en lo que queda hasta el pie de los recuadros (se mide antes de decorar
+  // para que el adorno del tema rodee el QR)
+  const cx = xv + RP / 2, NB = 96 * s;
+  const nRule = top + 34 * s + NB + 10 * s;
+  const QR = 200 * s, qBlock = QR + 88 * s;       // marco + QR + leyenda + huella
+  const qTop = nRule + 4 * s;
+  const qy = qTop + Math.max(8 * s, (boxY + boxH - qTop - qBlock) / 2) + 10 * s;
+
   const canvas = document.createElement('canvas');
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
@@ -456,7 +745,8 @@ export async function buildPosterTicket(poster, m, { logo = null, quality = 0.95
   ctx.fillStyle = C.panel;                        // talón desprendible, un tono distinto (del lado contrario al afiche)
   if (below) ctx.fillRect(xv, perfY, RP, H - perfY); else ctx.fillRect(xv, Y, RP, perfY - Y);
   paperTexture(ctx, 0, Y, W, SH, rand);
-  deco(ctx, { W, top: Y, bottom: Y + SH, frameTop: below ? perfY + 14 * s : Y + 12 * s, frameBottom: below ? H - 14 * s : perfY - 22 * s, s, rand });
+  deco(ctx, { W, top: Y, bottom: Y + SH, frameTop: below ? perfY + 14 * s : Y + 12 * s, frameBottom: below ? H - 14 * s : perfY - 22 * s, s, rand,
+    below, slot: { cx, numY: top + 34 * s, numH: NB, qx: cx, qy: qy + QR / 2, QR } });
   const sh = ctx.createLinearGradient(0, edgeY, 0, edgeY + (below ? 14 : -14) * s);   // sombra del afiche en la unión
   sh.addColorStop(0, 'rgba(0,0,0,.12)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = sh; ctx.fillRect(0, below ? edgeY : edgeY - 14 * s, W, 14 * s);
@@ -511,18 +801,13 @@ export async function buildPosterTicket(poster, m, { logo = null, quality = 0.95
   amountBox(ctx, LX + bw + gap, boxY, bw, boxH, d.stamp ? { ...d.due, label: 'SALDO' } : d.due, '', s);   // con sello: etiqueta corta que el sello no tapa
 
   // ---- talón derecho: número arriba; QR centrado en lo que queda hasta el pie de los recuadros ----
-  const cx = xv + RP / 2;
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   ctx.fillStyle = C.label; ctx.font = `800 ${sz(22)}px ${FONT}`;
   spaced(ctx, 'BOLETA N.º', cx, top + 2 * s, 5 * s, 'center');
-  const nw = th.font.canvasNum || th.font.num, NB = 96 * s;
-  const ns = fit(ctx, d.number, nw, sz(96), sz(56), RP - 72 * s, DISPLAY);
+  const nw = th.font.canvasNum || th.font.num;
+  const ns = fit(ctx, d.number, nw, sz(96), sz(56), (RP - 72 * s) * (C.numFit || 1), DISPLAY);   // numFit: fuentes anchas o en cursiva
   drawNumber(ctx, d.number, cx, top + 34 * s + (NB - ns) / 2, ns, 6 * s, DISPLAY, nw);
-  const nRule = top + 34 * s + NB + 10 * s;
   ctx.fillStyle = C.accent; ctx.fillRect(cx - 28 * s, nRule, 56 * s, 4 * s);
-  const QR = 200 * s, qBlock = QR + 88 * s;       // marco + QR + leyenda + huella
-  const qTop = nRule + 4 * s;
-  const qy = qTop + Math.max(8 * s, (boxY + boxH - qTop - qBlock) / 2) + 10 * s;
   if (qr) {
     rr(ctx, cx - QR / 2 - 10 * s, qy - 10 * s, QR + 20 * s, QR + 20 * s, 14 * s);
     ctx.fillStyle = '#ffffff'; ctx.fill(); ctx.lineWidth = 2 * s; ctx.strokeStyle = C.rule; ctx.stroke();

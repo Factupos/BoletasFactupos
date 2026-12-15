@@ -1,13 +1,19 @@
 /**
- * Los 6 temas (Notificaciones!B7 = 1..6). El id es el que envía la API (no cambiar el orden ni los ids);
- * cada tema tiene identidad propia: paleta, tipografía, efectos de la página (app.css) y talón de la imagen.
+ * Los 12 temas (Notificaciones!B7 = 1..12). El id es el que envía la API (no cambiar el orden ni los ids);
+ * cada tema tiene identidad propia: paleta, tipografía, efectos de la página (themes.css) y talón de la imagen.
  *
- *   1 neon     → NEÓN 2099         cyberpunk: rejilla synthwave, tubos de neón, lluvia digital
- *   2 royal    → IMPERIO DORADO    art déco: oro en hoja, terciopelo negro, rayos solares
- *   3 candy    → CARNAVAL POP      cómic: fondo claro, trazo negro, sombras duras, confeti
- *   4 aurora   → AURORA BOREAL     cielo polar: cristal esmerilado, auroras y estrellas
- *   5 tropical → FUEGO VOLCÁNICO   lava: brasas que suben, número fundido
- *   6 chrome   → TITANIO CROMADO   metal líquido: acero cepillado, holograma, destellos
+ *    1 neon       → NEÓN 2099          cyberpunk: rejilla synthwave, tubos de neón, lluvia digital
+ *    2 royal      → IMPERIO DORADO     art déco: oro en hoja, terciopelo negro, rayos solares
+ *    3 candy      → CARNAVAL POP       cómic: fondo claro, trazo negro, sombras duras, confeti
+ *    4 aurora     → AURORA BOREAL      cielo polar: cristal esmerilado, auroras y estrellas
+ *    5 tropical   → FUEGO VOLCÁNICO    lava: brasas que suben, número fundido
+ *    6 chrome     → TITANIO CROMADO    metal líquido: acero cepillado, holograma, destellos
+ *    7 emerald    → ESMERALDA MÍSTICA  verde: gema en talla esmeralda, selva nocturna, luciérnagas
+ *    8 atlantis   → ATLÁNTIDA          azul: ciudad sumergida, tridente, luz cáustica, burbujas
+ *    9 arabia     → MIL Y UNA NOCHES   naranja: atardecer en el desierto, arco, celosía, lámpara mágica
+ *   10 granpremio → GRAN PREMIO        amarillo: superdeportivo, fibra de carbono, bandera a cuadros
+ *   11 samurai    → SAMURÁI CARMESÍ    rojo: laca, ensō, olas seigaiha, pétalos de sakura, sello hanko
+ *   12 olympus    → OLIMPO             dorado: mármol blanco, laurel de oro, greca griega
  *
  * `pal` lo usan las variables CSS y la boleta dibujada de respaldo; `stub` el talón sobre el afiche.
  */
@@ -95,6 +101,90 @@ export const THEMES = {
       ok: '#0f7a46', due: '#b3261e', stamp: '#1f5f9e', micro: 'rgba(40,48,58,.30)',
       box: 'rgba(255,255,255,.6)', boxLine: 'rgba(40,48,58,.24)', pillBg: 'rgba(43,127,174,.14)', pill: '#1f6a94',
       num: ['#68717d', '#2a3038', '#0d1014', '#8a95a2', '#3a424c'], stroke: '#20252c', emboss: true, dark: false, deco: 'chrome'
+    }
+  },
+  emerald: {
+    name: 'Esmeralda Mística',
+    font: { family: 'Bodoni Moda', css: 'Bodoni Moda:wght@500;600;800;900', num: 900, title: 800 },
+    bg: ['#010d08', '#03231a'], card: '#04170f', a1: '#7ce9bf', a2: '#16b981', a3: '#d9ff7a',
+    ink: '#f1fff8', muted: '#8dbfa9', line: 'rgba(124,233,191,.22)',
+    fx: { n: 26, colors: ['#d9ff7a', '#b4ff9f', '#f4ffc2'] },
+    stub: {
+      paper: ['#06291c', '#02110a'], panel: 'rgba(124,233,191,.06)', ink: '#f1fff8', text: '#cdeee0', label: '#7fdcb5',
+      muted: '#80a898', rule: 'rgba(124,233,191,.34)', dash: '#3fd79b', accent: '#5fe3ad', accent2: '#d9ff7a',
+      ok: '#8dffc4', due: '#ffab94', stamp: '#9dffcf', micro: 'rgba(127,220,181,.36)',
+      box: 'rgba(22,185,129,.07)', boxLine: 'rgba(63,215,155,.48)', pillBg: 'rgba(63,215,155,.16)', pill: '#7ce9bf',
+      num: ['#f3fff9', '#b5f5d6', '#3fd79b', '#0a8f62', '#7ce9bf'], glow: ['rgba(22,185,129,.6)'], dark: true, deco: 'emerald'
+    }
+  },
+  atlantis: {
+    name: 'Atlántida',
+    font: { family: 'Philosopher', css: 'Philosopher:wght@400;700', num: 700, title: 700 },
+    bg: ['#020c26', '#0840a0'], card: '#062a6e', a1: '#6fd6ff', a2: '#2f8cff', a3: '#c9f1ff',
+    ink: '#f2faff', muted: '#93b6db', line: 'rgba(111,214,255,.22)',
+    fx: { n: 24, colors: ['#ffffff', '#c9f1ff', '#9fe6ff'] },
+    stub: {
+      paper: ['#0b3a8a', '#041a47'], panel: 'rgba(111,214,255,.07)', ink: '#f2faff', text: '#d2e8ff', label: '#86d6ff',
+      muted: '#8aa9d2', rule: 'rgba(111,214,255,.36)', dash: '#6fd6ff', accent: '#6fd6ff', accent2: '#c9f1ff',
+      ok: '#6dffc8', due: '#ffa8bc', stamp: '#a8ecff', micro: 'rgba(134,214,255,.38)',
+      box: 'rgba(111,214,255,.07)', boxLine: 'rgba(111,214,255,.48)', pillBg: 'rgba(111,214,255,.17)', pill: '#a8ecff',
+      num: ['#ffffff', '#c9f1ff', '#6fd6ff', '#2f8cff'], glow: ['rgba(111,214,255,.65)'], dark: true, deco: 'atlantis'
+    }
+  },
+  arabia: {
+    name: 'Mil y Una Noches',
+    font: { family: 'Rakkas', css: 'Rakkas', num: 400, title: 400 },
+    bg: ['#1b0c1e', '#8a300c'], card: '#2a0f05', a1: '#ffc46b', a2: '#ff7a1a', a3: '#ffe6b8',
+    ink: '#fff4e6', muted: '#d9a77e', line: 'rgba(255,179,71,.25)',
+    fx: { n: 40, colors: ['#ffd8a8', '#ffb347', '#ffe9c7', '#f5a35a'] },
+    stub: {
+      paper: ['#4a1b07', '#1f0a03'], panel: 'rgba(255,179,71,.07)', ink: '#fff4e6', text: '#f6dcc0', label: '#ffb05a',
+      muted: '#b98d6d', rule: 'rgba(255,179,71,.38)', dash: '#ff9a2e', accent: '#ffb347', accent2: '#ffe6b8',
+      ok: '#8dffb0', due: '#ff9d7a', stamp: '#ffc46b', micro: 'rgba(255,176,90,.36)',
+      box: 'rgba(255,140,26,.08)', boxLine: 'rgba(255,179,71,.5)', pillBg: 'rgba(255,179,71,.17)', pill: '#ffc46b',
+      num: ['#fffaf0', '#ffe6b8', '#ffc46b', '#ff9a2e', '#ff7a1a'], glow: ['rgba(255,150,40,.6)'], dark: true, deco: 'arabia'
+    }
+  },
+  granpremio: {
+    name: 'Gran Premio',
+    font: { family: 'Archivo', css: 'Archivo:ital,wdth,wght@1,125,800;1,125,900', num: 'italic 900', title: 'italic 900' },
+    bg: ['#0b0b0d', '#1c1c20'], card: '#141416', a1: '#ffd60a', a2: '#ffc800', a3: '#fff3b0',
+    ink: '#ffffff', muted: '#a7a9ae', line: 'rgba(255,214,10,.22)',
+    fx: { n: 16, colors: ['#ffd60a', '#ffffff', '#ffe36e'] },
+    stub: {
+      paper: ['#ffe347', '#ffc800'], panel: 'rgba(0,0,0,.06)', ink: '#0b0b0b', text: '#1d1a0c', label: '#4a3b00',
+      muted: '#5c5130', rule: 'rgba(0,0,0,.4)', dash: '#111111', accent: '#111111', accent2: '#ffffff',
+      ok: '#0b7a3b', due: '#c4141a', stamp: '#111111', micro: 'rgba(0,0,0,.3)',
+      box: 'rgba(255,255,255,.38)', boxLine: 'rgba(0,0,0,.6)', pillBg: '#111111', pill: '#ffd60a',
+      num: ['#3a3a3a', '#000000', '#1a1a1a'], stroke: '#ffffff', shadow: '#9a7200', numFit: 0.86, dark: false, deco: 'granpremio'
+    }
+  },
+  samurai: {
+    name: 'Samurái Carmesí',
+    font: { family: 'Shippori Mincho B1', css: 'Shippori Mincho B1:wght@500;800', num: 800, title: 800 },
+    bg: ['#0e0306', '#2a0509'], card: '#120305', a1: '#ff4d5a', a2: '#e3262f', a3: '#fbf3ea',
+    ink: '#fbf3ea', muted: '#c9a39b', line: 'rgba(227,38,47,.25)',
+    fx: { n: 22, colors: ['#ffc2d1', '#ffb3c6', '#ff8fab', '#ffe5ec'] },
+    stub: {
+      paper: ['#fcf6ee', '#efe2cf'], panel: 'rgba(193,18,31,.05)', ink: '#1a0d0a', text: '#2e1c17', label: '#b0121d',
+      muted: '#6e5a52', rule: 'rgba(176,18,29,.38)', dash: '#b0121d', accent: '#c1121f', accent2: '#1a0d0a',
+      ok: '#1f7a4a', due: '#c1121f', stamp: '#c1121f', micro: 'rgba(26,13,10,.3)',
+      box: 'rgba(255,255,255,.55)', boxLine: 'rgba(26,13,10,.3)', pillBg: 'rgba(193,18,31,.12)', pill: '#9b0d18',
+      num: ['#f0424b', '#c1121f', '#8a0a14'], dark: false, deco: 'samurai'
+    }
+  },
+  olympus: {
+    name: 'Olimpo',
+    font: { family: 'Marcellus', css: 'Marcellus', num: 400, title: 400 },
+    bg: ['#f2eadc', '#e8dac2'], card: '#fffdf8', a1: '#c9a23f', a2: '#b8862b', a3: '#8c6a1c',
+    ink: '#2b2214', muted: '#7d6b4f', line: 'rgba(201,162,63,.4)',
+    fx: { n: 22, colors: ['#e8c766', '#fff2c2', '#c9a23f'] },
+    stub: {
+      paper: ['#fefcf8', '#f0e8da'], panel: 'rgba(201,162,63,.07)', ink: '#2b2214', text: '#3d3220', label: '#9a7a2e',
+      muted: '#7d6b4f', rule: 'rgba(154,122,46,.45)', dash: '#b8902f', accent: '#a8842c', accent2: '#2b2214',
+      ok: '#2f7a3e', due: '#a4471f', stamp: '#9a7424', micro: 'rgba(154,122,46,.42)',
+      box: 'rgba(255,255,255,.72)', boxLine: 'rgba(154,122,46,.5)', pillBg: 'rgba(201,162,63,.17)', pill: '#8c6a1c',
+      num: ['#7a5a14', '#c9a23f', '#f7e3a1', '#d4a437', '#8c6a1c'], glow: ['rgba(110,81,18,.32)'], emboss: true, dark: false, deco: 'olympus'
     }
   }
 };

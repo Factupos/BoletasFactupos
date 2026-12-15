@@ -16,7 +16,7 @@ var BDG_CFG = {
   SHEET_VENDORS: 'Vendedores',   // solo con Notificaciones!B10 = Si (página del vendedor)
   // URL pública de la página. Preferible definirla en Script Property BDG_PAGES_URL.
   PAGES_URL: '',
-  THEMES: ['neon', 'royal', 'candy', 'aurora', 'tropical', 'chrome'],
+  THEMES: ['neon', 'royal', 'candy', 'aurora', 'tropical', 'chrome', 'emerald', 'atlantis', 'arabia', 'granpremio', 'samurai', 'olympus'],
   TTL_CONFIG: 60,       // s · configuración del negocio (logo, nombre, tema, AQ2, AY2…)
   TTL_VENDORS: 600,     // s · hoja Vendedores (cédula → celular) para el enlace del vendedor
   TTL_ROW: 21600,       // s · índice número → fila (se verifica en cada lectura)

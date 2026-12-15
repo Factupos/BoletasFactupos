@@ -76,7 +76,7 @@ con la propiedad del script `BDG_LEGACY = si`.
 | `Notificaciones!D2` | Logo |
 | `Notificaciones!E2` | Imagen de encabezado |
 | `Notificaciones!F2` | Términos y condiciones (URL o hipervínculo) |
-| `Notificaciones!B7` | Tema 1–6: 1 Neón 2099 · 2 Imperio Dorado · 3 Carnaval Pop · 4 Aurora Boreal · 5 Fuego Volcánico · 6 Titanio Cromado (página + talón de la imagen; ver `site/assets/js/themes.js`) |
+| `Notificaciones!B7` | Tema 1–12: 1 Neón 2099 · 2 Imperio Dorado · 3 Carnaval Pop · 4 Aurora Boreal · 5 Fuego Volcánico · 6 Titanio Cromado · 7 Esmeralda Mística (verde) · 8 Atlántida (azul) · 9 Mil y Una Noches (naranja) · 10 Gran Premio (amarillo) · 11 Samurái Carmesí (rojo) · 12 Olimpo (dorado) (página + talón de la imagen; ver `site/assets/js/themes.js`) |
 | `Notificaciones!C7` | **Opcional:** dónde va el talón del cliente en la imagen compartida: `Inferior` = debajo del afiche; vacío o `Superior` = arriba. El tamaño de la imagen es el mismo en ambos casos (se aplica en ~1 min) |
 | `Notificaciones!AX2` | Dirección de la **página de vendedores** de la empresa (VendedoresGit), p. ej. `https://factuposvt-<empresa>.github.io/`. Con B10 = `Si` es la base del enlace del vendedor. **No** es AY2: AY2 suele ser otra página que no entiende `view`/`pv` |
 | `Notificaciones!AY2` | Enlace https de la página para elegir más números → botón "¡Elige más números!" (vacío = sin botón; se relee cada ~2 min o con `bdgLimpiarCache`) |

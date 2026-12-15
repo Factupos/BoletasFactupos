@@ -225,7 +225,7 @@ function bdgConfig_() {
     cfg.poster = bdgImgUrl_(v[0][0]);                 // B2 afiche / premios
     cfg.logo = bdgImgUrl_(v[0][2]);                   // D2 logo
     cfg.hero = bdgImgUrl_(v[0][3]);                   // E2 encabezado
-    var n = parseInt(String(v[5][0]).replace(/[^\d]/g, ''), 10);         // B7 tema 1..6
+    var n = parseInt(String(v[5][0]).replace(/[^\d]/g, ''), 10);         // B7 tema 1..12
     if (n >= 1 && n <= BDG_CFG.THEMES.length) cfg.theme = BDG_CFG.THEMES[n - 1];
     cfg.stubPos = bdgStubPos_(v[5][1]);                                 // C7 posición del talón en la imagen
     var termsOn = String(v[6][0] || '').trim().toLowerCase() !== 'no'; // B8 "No" desactiva términos
