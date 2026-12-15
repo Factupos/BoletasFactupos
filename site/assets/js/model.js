@@ -62,7 +62,6 @@ export function buildBrand(b = {}) {
     logo: safeUrl(b.logo), hero: safeUrl(b.hero), poster: safeUrl(b.poster), terms: safeUrl(b.terms, true),
     theme: /^[a-z]{3,12}$/.test(clean(b.theme)) ? clean(b.theme) : 'neon',
     stubPos: clean(b.stubPos) === 'bottom' ? 'bottom' : 'top',   // C7: talón del cliente debajo o encima del afiche
-    shareText: clean(b.shareText),
     shop: safeUrl(b.shop, true)          // AY2: página para elegir más números (solo https)
   };
 }
@@ -96,7 +95,7 @@ export function toModel(res, { pageUrl = '', shareTemplate = '' } = {}) {
     nonce: clean(s.nonce),
     issuedEpoch: num(s.issuedEpoch)
   };
-  const template = brand.shareText || shareTemplate;
+  const template = shareTemplate;   // siempre automático (config.js SHARE_TEXT)
   // B10 = Si: «Elige más números» abre la página del vendedor de esta boleta (si no, AY2).
   const shop = safeUrl(res.ticket && res.ticket.shop, true) || brand.shop;
   return {

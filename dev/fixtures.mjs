@@ -1,7 +1,7 @@
 /**
  * Libro de PRUEBA (datos ficticios) con la misma estructura que el real:
  *  Numero_De_Rifas: A número · C vendedor (cédula) · D nombre · E teléfono · F dirección · H código · L abonos · M saldo
- *  Notificaciones:  B2 afiche · D2 logo · E2 encabezado · F2 términos · B7 tema · B8 términos sí/no · B9 mensaje · B10 página del vendedor (Si) · AQ2 control · AX2 página de vendedores · AY2 página para elegir más números
+ *  Notificaciones:  B2 afiche · D2 logo · E2 encabezado · F2 términos · B7 tema · B8 términos sí/no · B10 página del vendedor (Si) · AQ2 control · AX2 página de vendedores · AY2 página para elegir más números
  *  Configuracion:   B2 nombre del negocio
  *  Vendedores:      A cédula · B nombre · C celular
  */

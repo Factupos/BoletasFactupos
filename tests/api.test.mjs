@@ -235,7 +235,7 @@ test('importes: misma semántica que el sistema actual', () => {
   assert.equal(bdgAmount_('abc'), null);
 });
 
-test('tema, términos y mensaje desde Notificaciones', () => {
+test('tema y términos desde Notificaciones; B9 ya no cambia el mensaje', () => {
   const b = book();
   b.Notificaciones[6][1] = 4; b.Notificaciones[7][1] = 'No'; b.Notificaciones[8][1] = 'Hola {nombre}';
   const g = createGas({ sheets: b, props: { SECRET_KEY: TEST_SECRET }, now: NOW });
@@ -243,7 +243,7 @@ test('tema, términos y mensaje desde Notificaciones', () => {
   const r = g.request({ t: T(g, '1', '') });
   assert.equal(r.brand.theme, 'aurora');
   assert.equal(r.brand.terms, '');
-  assert.equal(r.brand.shareText, 'Hola {nombre}');
+  assert.equal(r.brand.shareText, undefined, 'B9 se ignora');
   assert.equal(r.brand.shop, 'https://factupos.github.io/Toyoclasicos/', 'AY2 llega a la página');
 });
 

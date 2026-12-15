@@ -62,9 +62,9 @@ test('modelo completo y mensaje para compartir', () => {
   assert.equal(m.share.text, '🎟️ 0027 · Gran Rifa DG\nJuan Pérez\n💳 *Saldo pendiente:* $ 30.000\nhttps://u.github.io/b/?t=abc');
 });
 
-test('mensaje del libro (B9) tiene prioridad', () => {
-  const m = toModel({ status: 'ok', brand: { shareText: 'Hola {nombre}' }, ticket: { number: '1', name: 'Ana', found: true } }, { shareTemplate: 'otro' });
-  assert.equal(m.share.text, 'Hola Ana');
+test('el mensaje es siempre el automático (B9 ignorado)', () => {
+  const m = toModel({ status: 'ok', brand: { shareText: 'Hola {nombre}' }, ticket: { number: '1', name: 'Ana', found: true } }, { shareTemplate: 'Boleta {numero} {enlace}', pageUrl: 'https://u.github.io/b/?t=x' });
+  assert.equal(m.share.text, 'Boleta 1 https://u.github.io/b/?t=x');
 });
 
 test('estados sin boleta', () => {

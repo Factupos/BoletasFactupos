@@ -214,7 +214,7 @@ function bdgConfig_() {
     if (hit) { try { bdgConfig_.v = JSON.parse(hit); return bdgConfig_.v; } catch (e) {} }
   }
   var ss = bdgSs_();
-  var cfg = { company: '', poster: '', logo: '', hero: '', terms: '', theme: BDG_CFG.THEMES[0], stubPos: 'top', shareText: '', gate: '', shop: '', seller: '' };
+  var cfg = { company: '', poster: '', logo: '', hero: '', terms: '', theme: BDG_CFG.THEMES[0], stubPos: 'top', gate: '', shop: '', seller: '' };
 
   var conf = ss.getSheetByName(BDG_CFG.SHEET_CONF);
   if (conf) cfg.company = bdgStr_(conf.getRange('B2').getValue());
@@ -229,7 +229,6 @@ function bdgConfig_() {
     if (n >= 1 && n <= BDG_CFG.THEMES.length) cfg.theme = BDG_CFG.THEMES[n - 1];
     cfg.stubPos = bdgStubPos_(v[5][1]);                                 // C7 posición del talón en la imagen
     var termsOn = String(v[6][0] || '').trim().toLowerCase() !== 'no'; // B8 "No" desactiva términos
-    cfg.shareText = bdgStr_(v[7][0]).slice(0, 600);                    // B9 mensaje al compartir (opcional)
     var sellerOn = !!(v[8] && bdgYes_(v[8][0]));                       // B10 «Si» → «Elige más números» abre la página del vendedor
     if (termsOn) {
       var f2 = bdgStr_(v[0][4]);
@@ -271,7 +270,7 @@ function bdgBrand_(cfg) {
     company: cfg.company || 'RIFAS',
     logo: cfg.logo, hero: cfg.hero, poster: cfg.poster, terms: cfg.terms,
     theme: cfg.theme, stubPos: cfg.stubPos === 'bottom' ? 'bottom' : 'top',
-    shareText: cfg.shareText, shop: cfg.shop || ''
+    shop: cfg.shop || ''
   };
 }
 
