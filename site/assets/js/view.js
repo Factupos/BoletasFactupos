@@ -29,8 +29,10 @@ function sizePoster(w, h) {
 export function setPosterOriginal(url, f) {
   posterOrig = { url, displayUrl: f.displayUrl, width: f.width, height: f.height };
   const img = $('posterImg');
+  // Llegó tarde y B2 ya cambió o quedó vacío: no es el afiche de la página (si B2 vuelve a él, renderPoster lo usa).
+  if (img.dataset.src !== url) return;
   sizePoster(f.width, f.height);
-  if (img.dataset.src === url && !$('ticket').hidden) { img.src = f.displayUrl; img.hidden = false; $('poster').hidden = false; }
+  if (!$('ticket').hidden) { img.src = f.displayUrl; img.hidden = false; $('poster').hidden = false; }
 }
 
 function renderDigits(el, number) {
@@ -107,7 +109,7 @@ function renderProgress(p) {
 }
 
 /** Afiche B2 bajo la boleta: primero la URL del libro; en cuanto llega el archivo original, ese. */
-function renderPoster(m) {
+export function renderPoster(m) {
   const poster = $('poster');
   if (m.brand.poster) {
     poster.hidden = false;
@@ -116,7 +118,10 @@ function renderPoster(m) {
     const orig = posterOrig && posterOrig.url === m.brand.poster ? posterOrig : null;
     if (orig) sizePoster(orig.width, orig.height);
     setImg(img, orig ? orig.displayUrl : m.brand.poster, () => { if (!(posterOrig && posterOrig.url === m.brand.poster)) poster.hidden = true; });
-  } else poster.hidden = true;
+  } else {
+    poster.hidden = true;
+    delete $('posterImg').dataset.src;   // B2 vacío: el original que siga descargándose ya no se muestra
+  }
 }
 
 /* ---------- Varias boletas (?b=) ---------- */
