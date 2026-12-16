@@ -213,7 +213,7 @@ function loadThemeFont(id) {
 }
 
 /** Espera la tipografía del tema (para el canvas). Nunca falla: tras `timeout` se dibuja con Inter. */
-export function themeFontReady(id, timeout = 2500) {
+export function themeFontReady(id, timeout = 3500) {
   const f = palette(id).font;
   const job = loadThemeFont(id).then((ok) => {
     if (!ok || !document.fonts || !document.fonts.load) return;

@@ -150,9 +150,26 @@ sobre un libro ficticio (`dev/fixtures.mjs`). No toca el libro real.
 - El esqueleto se pinta al instante; en una segunda apertura se muestra la última versión mientras llega la nueva.
 - Servidor: configuración en caché y fila de la boleta indexada (una lectura al libro por apertura).
 - `?b=`: las filas se leen en bloques (contiguas = una sola lectura; 100 boletas seguidas = 1 lectura) y la
-  respuesta queda en caché por enlace (`br:`), como `kr:` con `?k=`.
-- La imagen se prepara en segundo plano tras el primer pintado, así compartir es inmediato (requisito de Safari).
-- Service worker: red primero (siempre la última versión) con caché de respaldo sin conexión; los datos nunca se cachean en él.
+  posición de las filas queda en caché por enlace (`br:`), como `kr:` con `?k=`. Los valores (abonos, saldo, H) se
+  leen del libro en cada consulta: siempre al día.
+- La imagen se prepara en segundo plano con los datos frescos del servidor, así compartir es un solo toque (requisito
+  de Safari). Siempre JPEG (la abre cualquier celular y app; antes Android enviaba WebP). Mientras llega la respuesta
+  se adelantan módulos, fuentes y afiche; el encabezado E2 solo se descarga si hace falta (boleta dibujada).
+- Afiche guardado en el dispositivo (Cache Storage `bdg-img-v1`, 6 h, se renueva solo pasada media hora): quien
+  comparte muchas boletas de la misma rifa no lo vuelve a descargar.
+- Service worker: red primero (siempre la última versión). Si la página sale de la copia (red lenta o sin conexión),
+  toda la visita sale de la copia: nunca HTML de una versión con JS de otra. Los datos nunca se cachean en él.
+- Navegadores sin `color-mix()` (Android con Chrome anterior a 2023): respaldos legibles en `app.css` (`@supports not`).
+
+## Datos reales al compartir
+
+- La imagen lleva siempre los datos del cliente: talón + afiche; si el afiche no baja (red móvil), un reintento y
+  luego la boleta dibujada. Nunca el afiche solo (antes pasaba en Android con la red inestable).
+- Solo se comparte lo que el servidor confirmó (`share.js` → `setGate`): con la copia guardada en pantalla el botón
+  dice «Actualizando datos…»; sin respuesta del servidor, «Sin conexión · Reintentar» (no comparte).
+- Al volver a la página tras más de 8 s (p. ej. después de registrar un abono) se reconfirma antes de compartir;
+  al tocar con datos de más de 45 s, primero se reconfirman (`FRESH_MS`, `RECHECK_MS` en `main.js`).
+- Pruebas: `tests/share.test.mjs` (botón y respaldos de la imagen) y `tests/sw.test.mjs` (service worker).
 
 ## Seguridad
 

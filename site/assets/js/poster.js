@@ -1,9 +1,10 @@
 /**
  * Afiche de Notificaciones!B2 tal cual: los BYTES ORIGINALES del archivo (p. ej. WebP 1440×1429 sRGB),
- * sin redibujar ni recomprimir, para verlo nítido en la página y compartirlo.
+ * sin redibujar ni recomprimir, para verlo nítido en la página y componer la imagen compartida.
  *  - Origen con CORS → se descarga directo.
  *  - Drive u origen sin CORS → proxy del servidor (que descarga el original de Drive).
- * Solo si el navegador no acepta compartir ese formato se convierte a PNG (sin pérdida, mismos píxeles).
+ *  - Copia local (Cache Storage): quien comparte muchas boletas de la misma rifa no lo vuelve a descargar
+ *    en cada una (es lo más pesado de la página); se renueva sola en segundo plano.
  */
 const EXT = { 'image/webp': 'webp', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/avif': 'avif' };
 const LABEL = { 'image/webp': 'WebP', 'image/png': 'PNG', 'image/jpeg': 'JPEG', 'image/gif': 'GIF', 'image/avif': 'AVIF' };
@@ -44,52 +45,58 @@ export function decode(blob) {
   });
 }
 
+async function download(url, proxyRaw) {
+  const tries = isDrive(url) ? [() => viaProxy(proxyRaw)] : [() => fetchDirect(url), () => viaProxy(proxyRaw)];
+  for (const t of tries) { try { return await t(); } catch { /* siguiente */ } }
+  throw new Error('afiche no disponible');
+}
+
+/* ---------- copia local ---------- */
+
+export const STORE = 'bdg-img-v1';          // el service worker no la borra al publicar (sw.js)
+const KEEP_MS = 6 * 3600 * 1000;            // como la caché de imágenes del servidor (TTL_IMG)
+const RENEW_MS = 30 * 60 * 1000;            // pasada media hora se usa igual y se renueva para la próxima vez
+const keyOf = (url) => new URL('__afiche/' + encodeURIComponent(url), location.href).href;
+const store = () => (typeof caches !== 'undefined' && window.isSecureContext ? caches.open(STORE) : Promise.reject(new Error('sin caché')));
+
+async function fromStore(url) {
+  try {
+    const r = await (await store()).match(keyOf(url));
+    if (!r) return null;
+    const age = Date.now() - (Number(r.headers.get('x-bdg-at')) || 0);
+    if (age > KEEP_MS) return null;
+    const blob = await r.blob();
+    return EXT[blob.type] ? { blob, original: r.headers.get('x-bdg-original') !== '0', age } : null;
+  } catch { return null; }
+}
+
+function toStore(url, got) {
+  store().then((c) => c.put(keyOf(url), new Response(got.blob, {
+    headers: { 'content-type': got.blob.type, 'x-bdg-at': String(Date.now()), 'x-bdg-original': got.original ? '1' : '0' }
+  }))).catch(() => { /* sin almacenamiento: se descarga cada vez */ });
+}
+
+const forget = (url) => store().then((c) => c.delete(keyOf(url))).catch(() => {});
+
 /**
- * Descarga el afiche una vez. Devuelve { blob, type, width, height, bytes, original, displayUrl }.
- * displayUrl vive mientras la página esté abierta (se usa en la vista y el visor).
+ * Afiche listo para la página y la imagen. Devuelve { blob, type, width, height, bytes, original, displayUrl, im }.
+ * displayUrl vive mientras la página esté abierta (vista y visor); `im` ya decodificada se reutiliza al componer.
  */
 export async function loadPoster(url, proxyRaw) {
   if (!url) throw new Error('sin afiche');
-  const tries = isDrive(url) ? [() => viaProxy(proxyRaw)] : [() => fetchDirect(url), () => viaProxy(proxyRaw)];
-  let got = null;
-  for (const t of tries) { try { got = await t(); break; } catch { /* siguiente */ } }
-  if (!got) throw new Error('afiche no disponible');
-  const { im, url: displayUrl } = await decode(got.blob);
-  return {
-    blob: got.blob, type: got.blob.type, bytes: got.blob.size, original: got.original,
-    width: im.naturalWidth, height: im.naturalHeight, displayUrl
-  };
-}
-
-/** Copia sin pérdida en PNG (portapapeles y navegadores que no comparten WebP). */
-export async function posterPng(p) {
-  const { im, url } = await decode(p.blob);
-  try {
-    const c = document.createElement('canvas');
-    c.width = p.width; c.height = p.height;
-    const ctx = c.getContext('2d', { colorSpace: 'srgb' });
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(im, 0, 0);
-    return await new Promise((r, j) => c.toBlob((b) => (b ? r(b) : j(new Error('png'))), 'image/png'));
-  } finally { URL.revokeObjectURL(url); }
-}
-
-const canShare = (file) => {
-  try { return !!(navigator.canShare && navigator.canShare({ files: [file] })); } catch { return false; }
-};
-
-/** Imagen lista para compartir con la misma forma que la boleta dibujada (share.js). */
-export async function posterShareImage(p, basename) {
-  let blob = p.blob, type = p.type;
-  let file = new File([blob], `${basename}.${EXT[type]}`, { type, lastModified: Date.now() });
-  if (navigator.canShare && !canShare(file)) {
-    const png = await posterPng(p);
-    const pngFile = new File([png], `${basename}.png`, { type: 'image/png', lastModified: Date.now() });
-    if (canShare(pngFile)) { blob = png; type = 'image/png'; file = pngFile; }
+  let got = await fromStore(url), dec = null;
+  if (got) {
+    dec = await decode(got.blob).catch(() => null);
+    if (!dec) { forget(url); got = null; }                                   // copia dañada: se descarga
+    else if (got.age > RENEW_MS) setTimeout(() => download(url, proxyRaw).then((g) => toStore(url, g)).catch(() => {}), 5000);
+  }
+  if (!got) {
+    got = await download(url, proxyRaw);
+    dec = await decode(got.blob);
+    toStore(url, got);
   }
   return {
-    kind: 'poster', file, blob, type, original: p.original && type === p.type,
-    objectUrl: URL.createObjectURL(blob), width: p.width, height: p.height, bytes: blob.size,
-    png: () => (type === 'image/png' ? Promise.resolve(blob) : posterPng(p))
+    blob: got.blob, type: got.blob.type, bytes: got.blob.size, original: got.original,
+    width: dec.im.naturalWidth, height: dec.im.naturalHeight, displayUrl: dec.url, im: dec.im
   };
 }

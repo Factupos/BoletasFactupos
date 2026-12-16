@@ -36,10 +36,58 @@ export async function loadCanvasImage(url, name, proxy) {
   try { return await imgFromUrl(await proxy(name)); } catch { return null; }
 }
 
-export function fontsReady(timeout = 2500) {
+/**
+ * Espera a que llegue la hoja de estilos de una fuente de Google (si aún está cargando). Sin ella,
+ * document.fonts.load no conoce la fuente, responde al instante y el canvas dibujaba con la letra del
+ * sistema: pasaba en redes móviles lentas.
+ */
+export function sheetReady(match) {
+  const l = [...document.querySelectorAll('link[rel="stylesheet"]')].find((x) => x.href.includes(match));
+  if (!l || l.sheet) return Promise.resolve();
+  return new Promise((r) => { l.addEventListener('load', r, { once: true }); l.addEventListener('error', r, { once: true }); });
+}
+
+/** Inter lista para el canvas (con los caracteres de `text`, p. ej. el nombre). Nunca falla: tras `timeout` se dibuja igual. */
+export function fontsReady(timeout = 3500, text = '') {
   if (!document.fonts || !document.fonts.load) return Promise.resolve();
-  const loads = ['500 30px Inter', '700 30px Inter', '800 30px Inter', '900 120px Inter'].map((f) => document.fonts.load(f, '0123456789AÑ'));
-  return Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, timeout))]).catch(() => {});
+  const chars = '0123456789AÑ' + String(text).slice(0, 200);
+  const job = sheetReady('family=Inter').then(() =>
+    Promise.all(['500 30px Inter', '700 30px Inter', '800 30px Inter', '900 120px Inter'].map((f) => document.fonts.load(f, chars))));
+  return Promise.race([job, new Promise((r) => setTimeout(r, timeout))]).catch(() => {});
+}
+
+/**
+ * Canvas → imagen para compartir. Siempre JPEG: la abre cualquier celular y cualquier app (WhatsApp, galería…),
+ * y es lo que ya salía en iPhone (Safari no genera WebP). Libera la memoria del canvas en el acto: si se acumulan,
+ * Safari y los Android modestos se quedan sin memoria de canvas y la imagen sale en blanco. El PNG para copiar
+ * al portapapeles se rehace solo cuando se pide.
+ */
+export async function exportImage(canvas, basename, kind, quality = 0.92) {
+  const W = canvas.width, H = canvas.height;
+  const jpeg = () => new Promise((r) => canvas.toBlob(r, 'image/jpeg', quality));
+  let blob = await jpeg();
+  if (!blob || !blob.size) { await new Promise((r) => setTimeout(r, 150)); blob = await jpeg(); }   // memoria justa: un reintento
+  canvas.width = canvas.height = 0;
+  if (!blob || !blob.size) throw new Error('No se pudo generar la imagen');
+  const file = new File([blob], `${basename}.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
+  return {
+    kind, type: 'image/jpeg', blob, file, original: false,
+    objectUrl: URL.createObjectURL(blob), width: W, height: H, bytes: blob.size, png: () => blobPng(blob)
+  };
+}
+
+/** PNG con los mismos píxeles (copiar al portapapeles: los navegadores solo aceptan PNG). */
+export async function blobPng(blob) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const im = await imgFromUrl(url);
+    const c = document.createElement('canvas');
+    c.width = im.naturalWidth; c.height = im.naturalHeight;
+    c.getContext('2d').drawImage(im, 0, 0);
+    const png = await new Promise((r) => c.toBlob(r, 'image/png'));
+    c.width = c.height = 0;
+    return png;
+  } finally { URL.revokeObjectURL(url); }
 }
 
 /* ------------------------------ Utilidades ------------------------------ */
@@ -371,7 +419,7 @@ function background(ctx, W, H, layout, pal) {
 }
 
 /**
- * Genera la imagen. Devuelve { canvas, blob, file, objectUrl, width, height, bytes }.
+ * Genera la imagen. Devuelve { blob, file (JPEG), objectUrl, width, height, bytes, png() }.
  * @param m modelo (toModel)   @param pal paleta del tema
  */
 export async function buildTicketImage(m, pal, { width = 1080, quality = 0.9, qr = true, images = {} } = {}) {
@@ -416,13 +464,5 @@ export async function buildTicketImage(m, pal, { width = 1080, quality = 0.9, qr
   ctx.beginPath(); ctx.moveTo(X + 48, layout.perfY); ctx.lineTo(X + CW - 48, layout.perfY); ctx.stroke();
   ctx.restore();
 
-  const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', quality));
-  if (!blob) throw new Error('No se pudo generar la imagen');
-  const file = new File([blob], m.share.filename, { type: 'image/jpeg', lastModified: Date.now() });
-  return { kind: 'ticket', type: 'image/jpeg', canvas, blob, file, objectUrl: URL.createObjectURL(blob), width: W, height: layout.H, bytes: blob.size, png: () => canvasPng(canvas) };
-}
-
-/** PNG del mismo canvas (para copiar al portapapeles: los navegadores solo aceptan PNG). */
-export function canvasPng(canvas) {
-  return new Promise((r) => canvas.toBlob(r, 'image/png'));
+  return exportImage(canvas, m.share.basename, 'ticket', quality);
 }

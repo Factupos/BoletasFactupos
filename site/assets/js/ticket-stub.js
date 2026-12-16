@@ -9,7 +9,7 @@
  * Determinista: la textura usa una semilla fija por número de boleta.
  */
 import { stubData, multiStubData } from './model.js';
-import { rr, contain, spaced, drawQr } from './ticket-image.js';
+import { rr, contain, spaced, drawQr, exportImage } from './ticket-image.js';
 import { decode } from './poster.js';
 import { palette } from './themes.js';
 
@@ -668,6 +668,26 @@ function drawNumber(ctx, text, cx, y, size, sp, family, weight) {
 export const stubHeight = (width, stamped) => Math.ceil((stamped ? 568 : 544) * width / 1440);
 
 /**
+ * Tope de la imagen compartida: solo actúa con afiches enormes (los de 1440 px salen 1:1, del mismo tamaño de siempre).
+ * Más ancho no se ve mejor en WhatsApp (reduce a 1600 o 4096 px) y un canvas así falla en celulares modestos;
+ * el área queda bajo el límite de canvas de Safari (16,7 M px).
+ */
+export const SHARE_MAX_W = 2048;
+const MAX_AREA = 15.5e6;
+export function posterScale(width, height, stamped) {
+  const area = (k) => Math.round(width * k) * (Math.round(height * k) + stubHeight(Math.round(width * k), stamped));
+  let k = Math.min(1, SHARE_MAX_W / width);
+  if (area(k) > MAX_AREA) k *= Math.sqrt(MAX_AREA / area(k));
+  return k;
+}
+
+/** Afiche ya decodificado por loadPoster (se reutiliza: una decodificación menos por imagen) o se decodifica aquí. */
+async function posterImage(poster) {
+  if (poster.im && poster.im.naturalWidth) return { im: poster.im, url: null };
+  return decode(poster.blob);
+}
+
+/**
  * @param poster  afiche descargado (loadPoster): blob original + medidas
  * @param m       modelo (toModel)
  * @param opts.logo imagen apta para canvas (o null)   @param opts.theme id del tema (B7)
@@ -677,8 +697,9 @@ export async function buildPosterTicket(poster, m, { logo = null, quality = 0.95
   const th = palette(theme);
   C = th.stub;
   const DISPLAY = `"${th.font.family}", ${FONT}`;
-  const { im, url } = await decode(poster.blob);
-  const W = poster.width, P = poster.height, s = W / 1440;
+  const { im, url } = await posterImage(poster);
+  const k = posterScale(poster.width, poster.height, d.stamp);
+  const W = Math.round(poster.width * k), P = Math.round(poster.height * k), s = W / 1440;
   const rand = rng(Number(d.number) * 7919 + 17 || 1);
 
   let qr = null;
@@ -722,12 +743,12 @@ export async function buildPosterTicket(poster, m, { logo = null, quality = 0.95
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
 
-  // ---- afiche 1:1 (debajo del talón; encima con «Inferior») ----
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(im, 0, below ? 0 : SH);
+  // ---- afiche 1:1 (debajo del talón; encima con «Inferior»); reducido solo si es enorme ----
+  if (k === 1) { ctx.imageSmoothingEnabled = false; ctx.drawImage(im, 0, below ? 0 : SH); }
+  else { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(im, 0, below ? 0 : SH, W, P); }
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  URL.revokeObjectURL(url);
+  if (url) URL.revokeObjectURL(url);
 
   // muescas: tono del borde del afiche que toca el talón, oscurecido (armoniza con el arte)
   let notch = '#121318';
@@ -832,19 +853,11 @@ export async function buildPosterTicket(poster, m, { logo = null, quality = 0.95
     ctx.globalCompositeOperation = C.dark ? 'source-over' : 'multiply';
     ctx.drawImage(st, -st.width / 2, -st.height / 2);
     ctx.restore();
+    st.width = st.height = 0;
   }
 
-  // ---- exportar: WebP si el navegador lo genera; si no, JPEG de alta calidad ----
-  let blob = await new Promise((r) => canvas.toBlob(r, 'image/webp', quality));
-  if (!blob || blob.type !== 'image/webp') blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', quality));
-  if (!blob) throw new Error('No se pudo generar la imagen');
-  const type = blob.type, ext = type === 'image/webp' ? 'webp' : 'jpg';
-  const file = new File([blob], `${m.share.basename}.${ext}`, { type, lastModified: Date.now() });
-  return {
-    kind: 'poster-ticket', type, canvas, blob, file, original: false,
-    objectUrl: URL.createObjectURL(blob), width: W, height: H, bytes: blob.size,
-    png: () => new Promise((r) => canvas.toBlob(r, 'image/png'))
-  };
+  // ---- exportar: JPEG de alta calidad (igual en todos los celulares) ----
+  return exportImage(canvas, m.share.basename, 'poster-ticket', quality);
 }
 
 /* ---------- varias boletas (?b=) ---------- */
@@ -945,7 +958,7 @@ export async function buildPosterTickets(poster, m, { logo = null, quality = 0.9
   const DISPLAY = `"${th.font.family}", ${FONT}`;
   const nw = th.font.canvasNum || th.font.num;
   const L = multiLayout(d.count), named = !d.holder;
-  const dec = poster ? await decode(poster.blob) : null;
+  const dec = poster ? await posterImage(poster) : null;
   let qrcode = null;
   try { ({ default: qrcode } = await import('./vendor/qrcode.js')); } catch { qrcode = null; }
   const mkQr = (url, level) => { if (!qrcode || !url) return null; try { const q = qrcode(0, level); q.addData(url); q.make(); return q; } catch { return null; } };
@@ -987,7 +1000,7 @@ export async function buildPosterTickets(poster, m, { logo = null, quality = 0.9
     const py = below ? 0 : SH;
     if (W === poster.width) { ctx.imageSmoothingEnabled = false; ctx.drawImage(dec.im, 0, py); }
     else { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(dec.im, 0, py, W, P); }
-    URL.revokeObjectURL(dec.url);
+    if (dec.url) URL.revokeObjectURL(dec.url);
     try {
       const px = ctx.getImageData(0, below ? P - 6 : SH, W, 6).data;
       let r = 0, gg = 0, b = 0, n = 0;
@@ -1102,17 +1115,9 @@ export async function buildPosterTickets(poster, m, { logo = null, quality = 0.9
     ctx.globalCompositeOperation = C.dark ? 'source-over' : 'multiply';
     ctx.drawImage(st, -st.width / 2, -st.height / 2);
     ctx.restore();
+    st.width = st.height = 0;
   }
 
-  // ---- exportar: WebP si el navegador lo genera; si no, JPEG de alta calidad ----
-  let blob = await new Promise((r) => canvas.toBlob(r, 'image/webp', quality));
-  if (!blob || blob.type !== 'image/webp') blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', quality));
-  if (!blob) throw new Error('No se pudo generar la imagen');
-  const type = blob.type, ext = type === 'image/webp' ? 'webp' : 'jpg';
-  const file = new File([blob], `${m.share.basename}.${ext}`, { type, lastModified: Date.now() });
-  return {
-    kind: 'poster-tickets', type, canvas, blob, file, original: false,
-    objectUrl: URL.createObjectURL(blob), width: W, height: H, bytes: blob.size,
-    png: () => new Promise((r) => canvas.toBlob(r, 'image/png'))
-  };
+  // ---- exportar: JPEG de alta calidad (igual en todos los celulares) ----
+  return exportImage(canvas, m.share.basename, 'poster-tickets', quality);
 }

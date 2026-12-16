@@ -15,7 +15,7 @@
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html.lock { overflow: hidden; }
 body {
-  margin: 0; min-height: 100dvh; font-family: var(--font); color: var(--ink);
+  margin: 0; min-height: 100vh; min-height: 100dvh; font-family: var(--font); color: var(--ink);
   background: var(--bg1); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
 }
 .bg {
@@ -246,19 +246,29 @@ html[data-state="revoked"] .notice-title, html[data-state="invalid"] .notice-tit
   padding: 12px 14px calc(12px + var(--safe-b));
   background: linear-gradient(0deg, color-mix(in srgb, var(--bg1) 96%, transparent) 60%, transparent); }
 .actions .btn-primary { flex: 1; max-width: 340px; min-height: 54px; font-size: 16px; }
+/* Navegadores sin color-mix() (Android con Chrome anterior a 2023): esas reglas llevan var() y no vuelven a la
+   declaración anterior, quedan sin valor (fondo transparente). Respaldos sencillos para que todo siga legible. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  .bg { background: linear-gradient(160deg, var(--bg1), var(--bg2)); }
+  .tk-top.has-hero::before { background: var(--card); opacity: .72; }
+  .mt { background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+  .seal { border: 1px solid var(--line); }
+  .chip { border: 1px solid currentColor; }
+  .actions { background: linear-gradient(0deg, var(--bg1) 60%, transparent); }
+}
 
 /* ---------- Hojas (dialog) ---------- */
 dialog { color: var(--ink); }
 dialog::backdrop { background: rgba(2,4,12,.7); backdrop-filter: blur(4px); }
-.sheet { width: min(520px, 100%); max-width: 100%; max-height: 92dvh; margin: auto auto 0; padding: 0; border: 1px solid var(--line); border-radius: 24px 24px 0 0; background: var(--card); }
+.sheet { width: min(520px, 100%); max-width: 100%; max-height: 92vh; max-height: 92dvh; margin: auto auto 0; padding: 0; border: 1px solid var(--line); border-radius: 24px 24px 0 0; background: var(--card); }
 .sheet[open] { animation: up .28s cubic-bezier(.2,.8,.2,1); }
 @keyframes up { from { transform: translateY(40px); opacity: 0; } }
 .sheet-in { display: grid; gap: 14px; padding: 18px 18px calc(18px + var(--safe-b)); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; }
 .sheet-head h2 { margin: 0; font-size: 18px; }
 .x { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: transparent; cursor: pointer; }
-.sheet-preview { display: grid; place-items: center; max-height: 46dvh; overflow: hidden; border-radius: 16px; background: rgba(0,0,0,.25); }
-.sheet-preview img { max-height: 46dvh; max-width: 100%; width: auto; height: auto; object-fit: contain; display: block; }
+.sheet-preview { display: grid; place-items: center; max-height: 46vh; max-height: 46dvh; overflow: hidden; border-radius: 16px; background: rgba(0,0,0,.25); }
+.sheet-preview img { max-height: 46vh; max-height: 46dvh; max-width: 100%; width: auto; height: auto; object-fit: contain; display: block; }
 .sheet-meta { margin: -6px 0 0; font: 12px var(--mono); color: var(--muted); text-align: center; }
 .sheet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .sheet-grid .btn-primary { grid-column: 1 / -1; }
