@@ -36,7 +36,7 @@ export function prepare(promise, model) {
     if (pending !== promise) return;
     if (current && current.image.objectUrl) URL.revokeObjectURL(current.image.objectUrl);
     current = { image, model };
-    setBusy(false, 'Compartir boleta');
+    setBusy(false, (model.share && model.share.label) || 'Compartir boleta');
   }).catch(() => {
     if (pending !== promise) return;
     setBusy(false, 'Reintentar imagen');

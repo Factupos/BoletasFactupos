@@ -19,7 +19,7 @@ const toBuf = (v) => (Array.isArray(v) ? Buffer.from(v.map((b) => b & 255)) : Bu
 
 function colToNum(s) { let n = 0; for (const c of s) n = n * 26 + (c.charCodeAt(0) - 64); return n; }
 
-function makeSheet(name, grid) {
+function makeSheet(name, grid, stats = {}) {
   const rich = {};
   const sheet = {
     getName: () => name,
@@ -34,7 +34,7 @@ function makeSheet(name, grid) {
         nr = r2 - r1 + 1; nc = c2 - c1 + 1;
       } else { r1 = a; c1 = b; nr = c || 1; nc = d || 1; }
       const cell = (r, cc) => { const row = grid[r - 1]; const v = row ? row[cc - 1] : ''; return v === undefined || v === null ? '' : v; };
-      const values = () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => cell(r1 + i, c1 + j)));
+      const values = () => { stats.reads = (stats.reads || 0) + 1; stats.cells = (stats.cells || 0) + nr * nc; (stats.sheet = stats.sheet || {})[name] = (stats.sheet[name] || 0) + 1; return Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => cell(r1 + i, c1 + j))); };
       return {
         getValues: values,
         getValue: () => cell(r1, c1),
@@ -45,6 +45,7 @@ function makeSheet(name, grid) {
           const f = {
             matchEntireCell(v) { whole = v; return f; },
             findAll() {
+              stats.finds = (stats.finds || 0) + 1;
               const out = [];
               for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) {
                 const s = String(cell(r1 + i, c1 + j));
@@ -72,11 +73,11 @@ function makeSheet(name, grid) {
  * @param {object} [o.fetchMap] url → { type, file } para UrlFetchApp
  */
 export function createGas({ sheets = {}, books = {}, props = {}, now = null, fetchMap = {}, globals = {}, files = API_FILES } = {}) {
-  const stats = { openById: 0, getRange: 0 };
-  const sheetObjs = Object.fromEntries(Object.entries(sheets).map(([k, v]) => [k, makeSheet(k, v)]));
+  const stats = { openById: 0, getRange: 0, reads: 0, cells: 0, finds: 0, sheet: {} };   // lecturas del libro: getValues, celdas, TextFinder, por hoja
+  const sheetObjs = Object.fromEntries(Object.entries(sheets).map(([k, v]) => [k, makeSheet(k, v, stats)]));
   const ss = { getSheetByName: (n) => sheetObjs[n] || null };
   const extra = Object.fromEntries(Object.entries(books).map(([id, b]) => {
-    const objs = Object.fromEntries(Object.entries(b).map(([k, v]) => [k, makeSheet(k, v)]));
+    const objs = Object.fromEntries(Object.entries(b).map(([k, v]) => [k, makeSheet(k, v, stats)]));
     return [id, { getSheetByName: (n) => objs[n] || null }];
   }));
   const cacheStore = new Map();

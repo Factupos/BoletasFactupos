@@ -229,7 +229,8 @@ function decorate(id) {
   if (!box || box.dataset.theme === id) return;
   box.dataset.theme = id;
   box.textContent = '';
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  // sin partículas con movimiento reducido ni con varias boletas (?b=: página sin animaciones continuas)
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.mode === 'multi') return;
   const { n, colors } = palette(id).fx;
   const frag = document.createDocumentFragment();
   const r = Math.random;

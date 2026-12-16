@@ -10,13 +10,17 @@
   // Empresa de esta página (/BoletasFactupos/<cliente>/): la escribe el generador en <meta name="bdg-client">.
   var cm = d.querySelector('meta[name="bdg-client"]');
   var client = cm && /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/.test(cm.content) ? cm.content : '';
-  var LINK_KEYS = ['t', 'k', 'code', 'fe', 'FE', 'exp', 'v', 'cd', 'CD', 'Cd', 'n', 'boleta', 'numeroDeBoleta'];
+  // b = varias boletas en un enlace corto (VendedoresGit): 3 caracteres por boleta + 8 de firma, hasta 500 boletas.
+  var LINK_KEYS = ['t', 'b', 'k', 'code', 'fe', 'FE', 'exp', 'v', 'cd', 'CD', 'Cd', 'n', 'boleta', 'numeroDeBoleta'];
   var q = new URLSearchParams(location.search), p = new URLSearchParams(), has = false;
   for (var i = 0; i < LINK_KEYS.length; i++) {
     var v = q.get(LINK_KEYS[i]);
-    if (v) { p.set(LINK_KEYS[i], v.slice(0, 300)); has = true; }
+    if (v) { p.set(LINK_KEYS[i], v.slice(0, LINK_KEYS[i] === 'b' ? 1508 : 300)); has = true; }
   }
-  w.__bdg = { query: has ? p.toString() : '', client: client };
+  var multi = !!(p.get('b') && !p.get('t') && !p.get('k') && !p.get('code'));
+  w.__bdg = { query: has ? p.toString() : '', client: client, multi: multi };
+  // Varias boletas: página sin animaciones continuas (fluida en cualquier celular); se marca antes de pintar.
+  if (multi) d.documentElement.setAttribute('data-mode', 'multi');
 
   if (has && cfg.API_URL) {
     if (client) p.set('cliente', client);   // no 'c': Apps Script lo rechaza (400)

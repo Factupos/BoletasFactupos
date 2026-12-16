@@ -6,11 +6,12 @@
  */
 import { loadTicket, cached, proxiedImage, proxiedImageRaw, linkQuery } from './api.js';
 import { toModel, noticeModel, canonicalUrl } from './model.js';
-import { renderTicket, renderNotice, renderSeal, setSyncing, toast, startClock, initViewer, openDialog, closeOnBackdrop, setPosterOriginal } from './view.js';
+import { renderTicket, renderNotice, renderSeal, setSyncing, toast, startClock, initViewer, openDialog, closeOnBackdrop, setPosterOriginal, renderMultiSkeleton } from './view.js';
 import { applyTheme, palette, themeFontReady } from './themes.js';
 import { initShare, prepare } from './share.js';
 
 const cfg = window.BDG_CONFIG || {};
+const MULTI = !!(window.__bdg && window.__bdg.multi);   // enlace de varias boletas (?b=)
 const $ = (id) => document.getElementById(id);
 let model = null;
 let viewer = null;
@@ -25,11 +26,11 @@ const LIVE_FOR_MS = 30 * 60 * 1000;   // deja de consultar tras 30 min sin volve
 let liveTimer = 0, liveUntil = 0, liveBusy = false;
 
 function modelFrom(res) {
-  return toModel(res, { pageUrl: canonicalUrl(location.href, linkQuery()), shareTemplate: cfg.SHARE_TEXT || '' });
+  return toModel(res, { pageUrl: canonicalUrl(location.href, linkQuery()), shareTemplate: cfg.SHARE_TEXT || '', shareTemplateMulti: cfg.SHARE_TEXT_MULTI, plural: MULTI });
 }
 
 /** Clave de contenido (sin el sello, que cambia en cada apertura) para evitar repintados inútiles. */
-const contentKey = (res) => JSON.stringify([res.status, res.brand, res.ticket, res.until]);
+const contentKey = (res) => JSON.stringify([res.status, res.brand, res.ticket || res.tickets, res.until]);
 
 function loadImages(brand) {
   if (images && images.key === brand.logo + '|' + brand.hero) return images;
@@ -69,7 +70,21 @@ function posterTicketJob(m) {
   ]).then(([f, st, logo]) => st.buildPosterTicket(f, m, { logo, theme: m.brand.theme }));
 }
 
+/** Varias boletas: talón con todas (casillas pequeñas) + afiche B2 a tamaño real; sin afiche o si falla, solo el talón. */
+function posterTicketsJob(m) {
+  const imgs = loadImages(m.brand);
+  const fonts = Promise.all([import('./ticket-image.js').then((t) => t.fontsReady()), themeFontReady(m.brand.theme)]);
+  const build = (f) => Promise.all([import('./ticket-stub.js'), imgs.logo, fonts])
+    .then(([st, logo]) => st.buildPosterTickets(f, m, { logo, theme: m.brand.theme }));
+  return m.brand.poster ? loadPosterOnce(m.brand.poster).then(build).catch(() => build(null)) : build(null);
+}
+
 function buildImage(m) {
+  if (m.kind === 'multi') {
+    const job = posterTicketsJob(m);
+    prepare(job, m);
+    return job;
+  }
   const job = m.brand.poster
     ? posterTicketJob(m)
       .catch(() => Promise.all([loadPosterOnce(m.brand.poster), import('./poster.js')])
@@ -95,7 +110,7 @@ function show(res, { fromCache = false, live = false } = {}) {
   if (res.status === 'missing' || res.status === 'offline') {
     renderNotice(noticeModel(res.status, res.status === 'offline'
       ? 'Revisa tu conexión a internet e inténtalo de nuevo.'
-      : 'Abre el enlace completo que recibiste por WhatsApp.'), retry);
+      : 'Abre el enlace completo que recibiste por WhatsApp.', MULTI), retry);
     return;
   }
   const m = modelFrom(res);
@@ -106,7 +121,7 @@ function show(res, { fromCache = false, live = false } = {}) {
   renderTicket(m, before);
   imageFresh = !fromCache;
   scheduleImage(m);
-  if (before) toast('Boleta actualizada con los datos más recientes', 2600);
+  if (before) toast(m.kind === 'multi' ? 'Boletas actualizadas con los datos más recientes' : 'Boleta actualizada con los datos más recientes', 2600);
 }
 
 /* ---------- En vivo ---------- */
@@ -155,6 +170,7 @@ async function retry() {
 }
 
 function initUi() {
+  if (MULTI) renderMultiSkeleton();   // mientras llegan los datos: casillas de espera, no el número grande
   initShare();
   viewer = initViewer();
   const openPoster = () => model && viewer.open(posterFile && poster && poster.url === model.brand.poster ? posterFile.displayUrl : model.brand.poster,

@@ -56,8 +56,9 @@ function renderBrand(b) {
   setImg($('hero'), b.hero, () => top.classList.remove('has-hero'));
 }
 
-/** Pinta la boleta. Con `prev` (actualización en vivo) resalta los datos que cambiaron. */
+/** Pinta la boleta (o varias, con ?b=). Con `prev` (actualización en vivo) resalta los datos que cambiaron. */
 export function renderTicket(m, prev = null) {
+  if (m.kind === 'multi') { renderMulti(m, prev && prev.kind === 'multi' ? prev : null); return; }
   root.dataset.state = 'ok';
   $('notice').hidden = true;
   const tk = $('ticket');
@@ -65,6 +66,7 @@ export function renderTicket(m, prev = null) {
   tk.removeAttribute('aria-busy');
   tk.dataset.pay = m.ticket.state;
   document.title = `Boleta ${m.ticket.number} · ${m.brand.company}`;
+  setSingle(true);
 
   renderBrand(m.brand);
   const t = m.ticket;
@@ -82,16 +84,30 @@ export function renderTicket(m, prev = null) {
   setText('due', t.state === 'paid' ? 'Cancelada' : t.dueText);
   $('dueTile').dataset.state = t.state;
 
-  const pg = $('progress');
-  if (t.progress) {
-    pg.hidden = false;
-    pg.setAttribute('aria-valuenow', String(t.progress.pct));
-    $('pgFill').style.transform = `scaleX(${t.progress.pct / 100})`;
-    setText('pgPct', `${t.progress.pct} % pagado`);
-    setText('pgDetail', t.progress.complete ? 'Saldo $ 0' : `${moneyShort(t.progress.paid)} de ${moneyShort(t.progress.total)}`);
-  } else pg.hidden = true;
+  renderProgress(t.progress);
+  renderPoster(m);
 
-  // Afiche
+  renderSeal(m);
+  if (prev && prev.ticket) flashChanges(prev.ticket, t);
+  $('termsBtn').hidden = !m.brand.terms;
+  renderShop(m.shop);
+  $('actions').hidden = false;
+  if (!reduceMotion) tk.classList.add('is-in');
+}
+
+function renderProgress(p) {
+  const pg = $('progress');
+  if (p) {
+    pg.hidden = false;
+    pg.setAttribute('aria-valuenow', String(p.pct));
+    $('pgFill').style.transform = `scaleX(${p.pct / 100})`;
+    setText('pgPct', `${p.pct} % pagado`);
+    setText('pgDetail', p.complete ? 'Saldo $ 0' : `${moneyShort(p.paid)} de ${moneyShort(p.total)}`);
+  } else pg.hidden = true;
+}
+
+/** Afiche B2 bajo la boleta: primero la URL del libro; en cuanto llega el archivo original, ese. */
+function renderPoster(m) {
   const poster = $('poster');
   if (m.brand.poster) {
     poster.hidden = false;
@@ -101,13 +117,130 @@ export function renderTicket(m, prev = null) {
     if (orig) sizePoster(orig.width, orig.height);
     setImg(img, orig ? orig.displayUrl : m.brand.poster, () => { if (!(posterOrig && posterOrig.url === m.brand.poster)) poster.hidden = true; });
   } else poster.hidden = true;
+}
+
+/* ---------- Varias boletas (?b=) ---------- */
+
+/** Una boleta o varias: alterna el número grande y la cuadrícula, y los textos que cambian de singular a plural. */
+function setSingle(single) {
+  $('tkNum').hidden = !single;
+  $('multi').hidden = single;
+  $('ticket').classList.toggle('is-multi', !single);
+  $('ticket').setAttribute('aria-label', single ? 'Boleta' : 'Boletas');
+  setText('kicker', single ? 'Boleta oficial' : 'Boletas oficiales');
+  setText('shareTitle', single ? 'Compartir boleta' : 'Compartir boletas');
+  for (const id of ['phone', 'address']) $(id).closest('.fld').hidden = false;
+  setText('nameLabel', 'Participante');
+}
+
+/** Tamaño de las casillas según cuántas son: grandes (2–4), medianas (5–12) o compactas (13 o más). */
+const gridSize = (n) => (n <= 4 ? 'l' : n <= 12 ? 'm' : 's');
+
+/** Mientras llegan los datos de un enlace ?b=: casillas de espera en lugar del número grande. */
+export function renderMultiSkeleton() {
+  setSingle(false);
+  const box = $('multi'), grid = $('multiGrid');
+  box.dataset.size = 'l';
+  grid.textContent = '';
+  for (let i = 0; i < 4; i++) {
+    const li = document.createElement('li');
+    li.className = 'mt mt-sk';
+    for (const w of ['sk-w60', 'sk-w40']) { const sk = document.createElement('span'); sk.className = 'sk ' + w; li.appendChild(sk); }
+    grid.appendChild(li);
+  }
+}
+
+function multiCard(t, showName) {
+  const li = document.createElement('li');
+  const el = document.createElement(t.url ? 'a' : 'div');
+  el.className = 'mt';
+  el.dataset.state = t.state;
+  el.dataset.num = t.number;
+  const n = document.createElement('span');
+  n.className = 'mt-n';
+  renderDigits(n, t.number);
+  const st = document.createElement('span');
+  st.className = 'mt-s';
+  st.textContent = t.state === 'paid' ? '✓ Pagada' : t.state === 'due' ? `Debe ${t.dueText}` : t.paid > 0 ? `Abonos ${t.paidText}` : 'Sin abonos';
+  el.append(n, st);
+  if (showName) {
+    const p = document.createElement('span');
+    p.className = 'mt-p';
+    p.textContent = t.name;
+    el.appendChild(p);
+  }
+  if (t.url) {
+    el.href = t.url;
+    el.setAttribute('aria-label', `Boleta ${t.number}: ${st.textContent}${showName ? ', ' + t.name : ''}. Abrir sola`);
+    const go = document.createElement('span');
+    go.className = 'mt-go';
+    go.setAttribute('aria-hidden', 'true');
+    go.textContent = '↗';
+    el.appendChild(go);
+  }
+  li.appendChild(el);
+  return li;
+}
+
+function renderMulti(m, prev) {
+  root.dataset.state = 'ok';
+  $('notice').hidden = true;
+  const tk = $('ticket');
+  tk.hidden = false;
+  tk.removeAttribute('aria-busy');
+  const t = m.totals;
+  tk.dataset.pay = t.state;
+  document.title = `${t.count} boletas · ${m.brand.company}`;
+  setSingle(false);
+  renderBrand(m.brand);
+
+  const box = $('multi'), grid = $('multiGrid');
+  box.dataset.size = gridSize(t.count);
+  setText('multiLabel', `${t.count} ${t.count === 1 ? 'boleta' : 'boletas'}`);
+  const frag = document.createDocumentFragment();
+  for (const x of m.tickets) frag.appendChild(multiCard(x, !m.holder));
+  grid.textContent = '';
+  grid.appendChild(frag);
+  $('multiHint').hidden = !m.tickets.some((x) => x.url);
+  const chip = $('multiChip');
+  const summary = t.state === 'paid' ? (t.count === 2 ? '✓ Las dos pagadas' : '✓ Todas pagadas')
+    : t.dueCount ? `${t.dueCount} con saldo${t.paidCount ? ` · ${t.paidCount} ${t.paidCount === 1 ? 'pagada' : 'pagadas'}` : ''}` : '';
+  chip.hidden = !summary;
+  chip.textContent = summary;
+  chip.dataset.state = t.state;
+
+  const h = m.holder;
+  setText('nameLabel', h ? 'Participante' : 'Participantes');
+  setText('name', h ? h.name : 'Varios · cada boleta muestra el suyo');
+  setText('phone', h ? h.phone : '');
+  setText('address', h ? h.address : '');
+  for (const id of ['phone', 'address']) $(id).closest('.fld').hidden = !h;
+  setText('paid', t.paidText);
+  setText('dueLabel', t.state === 'paid' ? 'Estado' : 'Saldo pendiente');
+  setText('due', t.state === 'paid' ? (t.count === 2 ? 'Las dos canceladas' : 'Canceladas') : t.dueText);
+  $('dueTile').dataset.state = t.state;
+  renderProgress(t.progress);
+  renderPoster(m);
 
   renderSeal(m);
-  if (prev && prev.ticket) flashChanges(prev.ticket, t);
+  if (prev) flashMulti(prev, m);
   $('termsBtn').hidden = !m.brand.terms;
   renderShop(m.shop);
   $('actions').hidden = false;
   if (!reduceMotion) tk.classList.add('is-in');
+}
+
+/** En vivo: resalta los totales y las casillas de las boletas que cambiaron. */
+function flashMulti(a, b) {
+  const was = new Map(a.tickets.map((x) => [x.number, x.state + x.dueText + x.paidText]));
+  const flash = (el) => { el.classList.remove('is-updated'); void el.offsetWidth; el.classList.add('is-updated'); };
+  for (const x of b.tickets) {
+    if (was.get(x.number) === x.state + x.dueText + x.paidText) continue;
+    const el = $('multiGrid').querySelector(`[data-num="${x.number}"]`);
+    if (el) flash(el);
+  }
+  if (a.totals.paidText !== b.totals.paidText) flash($('paid'));
+  if (a.totals.state + a.totals.dueText !== b.totals.state + b.totals.dueText) flash($('due'));
 }
 
 /** Botón "Elige más números" → página del vendedor (B10 = Si) o enlace de Notificaciones!AY2 (vacío = sin botón). */
@@ -122,7 +255,7 @@ export function renderSeal(m) {
   $('seal').disabled = !m.security.verified;
   setText('sealTitle', m.security.verified ? 'Original · enlace verificado' : 'Sin verificación');
   if (!root.classList.contains('is-syncing-label')) setText('sealSub', m.security.fingerprint ? 'Huella ' + m.security.fingerprint.slice(0, 9) : '');
-  setText('sNum', m.ticket.number);
+  setText('sNum', m.kind === 'multi' ? `${m.totals.count} boletas` : m.ticket.number);
   setText('sFp', m.security.fingerprint || '----');
   setText('sIssued', m.security.issuedAt || '----');
   setText('sNonce', m.security.nonce || '----');

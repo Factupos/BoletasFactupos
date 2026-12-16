@@ -35,21 +35,29 @@
       <header class="tk-head">
         <div class="tk-logo" id="logoBox"><img id="logo" alt="" decoding="async" hidden><span id="logoFb" aria-hidden="true"></span></div>
         <div class="tk-brand">
-          <span class="tk-kicker">Boleta oficial</span>
+          <span class="tk-kicker" id="kicker">Boleta oficial</span>
           <h1 class="tk-company" id="company"><span class="sk sk-w60"></span></h1>
         </div>
       </header>
 
-      <section class="tk-num" aria-labelledby="numLabel">
+      <section class="tk-num" id="tkNum" aria-labelledby="numLabel">
         <span class="tk-label" id="numLabel">Número de boleta</span>
         <div class="tk-digits" id="number" role="img" aria-label="Cargando número"><span class="sk sk-num"></span></div>
         <span class="chip" id="chip" hidden></span>
+      </section>
+
+      <!-- Varias boletas (?b=): cada una con su número, su estado y su enlace propio -->
+      <section class="tk-multi" id="multi" aria-labelledby="multiLabel" hidden>
+        <span class="tk-label" id="multiLabel">Boletas</span>
+        <ul class="mt-grid" id="multiGrid"></ul>
+        <span class="chip" id="multiChip" hidden></span>
+        <small class="mt-hint" id="multiHint" hidden>Toca una boleta para verla o compartirla sola</small>
       </section>
     </div>
 
     <section class="tk-body">
       <dl class="fields">
-        <div class="fld"><dt>Participante</dt><dd id="name"><span class="sk sk-w70"></span></dd></div>
+        <div class="fld"><dt id="nameLabel">Participante</dt><dd id="name"><span class="sk sk-w70"></span></dd></div>
         <div class="fld"><dt>Teléfono</dt><dd id="phone"><span class="sk sk-w40"></span></dd></div>
         <div class="fld"><dt>Dirección</dt><dd id="address"><span class="sk sk-w80"></span></dd></div>
       </dl>

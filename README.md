@@ -63,6 +63,22 @@ de exigir H, permite **vencimiento** y no deja el Token visible en la URL. Requi
 =BOLETA_TOKEN(A2; $Z$1; H2)                  → solo el token
 ```
 
+### Varias boletas en un enlace (`?b=`, desde VendedoresGit)
+
+`<URL de Notificaciones!AV2>?b=<números><firma>` lo genera «📲 Enviar» de VendedoresGit cuando se envían varias
+boletas (especificación: `VendedoresGit/docs/ENLACE-VARIAS-BOLETAS.md`): 3 caracteres base62 por boleta y una firma
+de 8 (HMAC-SHA256 de `BV1|números|CD de cada boleta` con la clave de la empresa). La empresa se elige igual que con `?k=`.
+
+- **Todo o nada:** si una sola boleta cambió de dueño (H distinta), no existe o la firma no cuadra, no se muestra
+  ninguna y el aviso es genérico (no dice cuál falló). H vacía solo con `BDG_LEGACY = si`, como `?k=` sin CD.
+- **Tope: 500 boletas por enlace** (`BDG_MULTI_MAX` en Api.gs, el mismo de VendedoresGit). Una sola llamada a la API.
+- Página: una casilla por boleta (cada una abre esa boleta sola, con su `?t=`), la ficha del participante si es el
+  mismo en todas y los totales. Sin animaciones continuas.
+- Imagen compartida: un talón con todas (hasta 6, cada una con su QR; más, casillas compactas y un QR del enlace
+  completo) más el afiche B2, arriba o abajo según C7. El celular sale enmascarado («•••• 8508») y cada casilla lleva
+  un código corto derivado, nunca el Token H.
+- Una sola boleta (`?k=`, `?t=`) se ve y se comparte exactamente igual que antes.
+
 Los formatos débiles del sistema anterior están **desactivados**: `?k=&fe=` (fe sin firma permitía alargar
 el vencimiento) y `?n=&cd=` (número visible + código corto adivinable). Solo si hiciera falta, se reactivan
 con la propiedad del script `BDG_LEGACY = si`.
@@ -133,6 +149,8 @@ sobre un libro ficticio (`dev/fixtures.mjs`). No toca el libro real.
 - `boot.js` lanza la petición a la API antes de cargar CSS y módulos.
 - El esqueleto se pinta al instante; en una segunda apertura se muestra la última versión mientras llega la nueva.
 - Servidor: configuración en caché y fila de la boleta indexada (una lectura al libro por apertura).
+- `?b=`: las filas se leen en bloques (contiguas = una sola lectura; 100 boletas seguidas = 1 lectura) y la
+  respuesta queda en caché por enlace (`br:`), como `kr:` con `?k=`.
 - La imagen se prepara en segundo plano tras el primer pintado, así compartir es inmediato (requisito de Safari).
 - Service worker: red primero (siempre la última versión) con caché de respaldo sin conexión; los datos nunca se cachean en él.
 
@@ -145,5 +163,7 @@ sobre un libro ficticio (`dev/fixtures.mjs`). No toca el libro real.
 - Las boletas vencidas, pausadas o anuladas (columna H distinta o vacía) no devuelven datos personales.
 - El código de la columna H nunca viaja legible: solo su huella, cifrada dentro del token.
 - Firma de 80 bits: adivinar un enlace válido por fuerza bruta contra Apps Script es inviable.
+- `?b=`: firma de unos 47 bits (formato de VendedoresGit), comparada en tiempo constante; también inviable de
+  adivinar contra Apps Script (cada intento es una petición).
 - Al anularse una boleta, la página borra también la copia guardada en la sesión del navegador.
 - BoletaAPI tiene permiso de hojas de cálculo (lo exige `openById`), pero una prueba garantiza que el código no escribe.

@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createGas } from './gas-runtime.mjs';
-import { book, TEST_SECRET } from './fixtures.mjs';
+import { book, TEST_SECRET, variasB } from './fixtures.mjs';
 import { clientPage, parseClients, LIST } from './build-clients.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -29,9 +29,22 @@ for (const f of ['logo.png', 'hero.png', 'poster.png']) {
   fetchMap[`${BASE}/fixtures-nocors/${f}`] = { type: 'image/png', file: path.join(FIX, f) };
 }
 const sheets = book(BASE);
+// Varias boletas (?b=): participantes ficticios con boletas de 100.000 (abonadas, pagadas o sin abonos)
+const P1 = ['Laura Gómez Arango', '310 555 8508', 'Barrio Laureles, Medellín'];
+const P2 = ['Andrés Felipe Ruiz', '300 777 1234', 'Cra 70 # 45-12, Envigado'];
+const fila = (n, [nombre, tel, dir], paid, due) => [String(n).padStart(4, '0'), '', '80011111', nombre, tel, dir, '', 'K' + (n * 7919 % 99991), '', '', '', paid, due];
+function addVarias(b) {
+  for (const n of [11, 20, 26]) b.Numero_De_Rifas.push(fila(n, P1, 0, 100000));
+  for (let n = 1000; n < 1120; n++) b.Numero_De_Rifas.push(fila(n, P1, n % 3 ? 50000 : 100000, n % 3 ? 50000 : 0));
+  for (let n = 2000; n < 2004; n++) b.Numero_De_Rifas.push(fila(n, P2, 100000, 0));
+}
+addVarias(sheets);
+const codeIn = (b, n) => b.Numero_De_Rifas.find((r) => Number(r[0]) === n)[7];
+const varias = (b, nums, key, cambia = {}) => variasB(nums.map((n) => [n, n in cambia ? cambia[n] : codeIn(b, n)]), key);
 // Segunda empresa ficticia: otro libro, otra clave, otro tema (prueba de varias empresas en una sola API)
 const DEMO_ID = '1_libro_demo_solo_local_xxxxxxx', DEMO_KEY = 'clave-demo-solo-local';
 const demoBook = book(BASE);
+addVarias(demoBook);
 demoBook.Configuracion[1][1] = 'Rifas Demo';
 demoBook.Notificaciones[6][1] = 4;
 const props = { SECRET_KEY: TEST_SECRET, BDG_PAGES_URL: `${BASE}/`, CLIENTE_demo: `${DEMO_ID}|${DEMO_KEY}` };
@@ -61,7 +74,18 @@ function devIndex() {
     ['AppSheet con Token H distinto (anulada)', `?k=${gas.ctx.bdgHmacHex_(TEST_SECRET, '0027')}&CD=778`],
     ['Heredado ?n=&cd= (desactivado)', '?n=1&cd=123'],
     ['Empresa "demo" (otro libro y clave) · 0027', `demo/?k=${gas.ctx.bdgHmacHex_(DEMO_KEY, '0027')}&CD=777`],
-    ['Empresa "demo" con el enlace del libro principal (debe fallar)', `demo/?k=${gas.ctx.bdgHmacHex_(TEST_SECRET, '0027')}&CD=777`]
+    ['Empresa "demo" con el enlace del libro principal (debe fallar)', `demo/?k=${gas.ctx.bdgHmacHex_(TEST_SECRET, '0027')}&CD=777`],
+    ['Varias ?b=: 2 boletas (pagada y con saldo)', `?b=${varias(sheets, [1000, 1001], TEST_SECRET)}`],
+    ['Varias ?b=: 3 boletas sin abonos (0011, 0020, 0026)', `?b=${varias(sheets, [11, 20, 26], TEST_SECRET)}`],
+    ['Varias ?b=: 8 boletas', `?b=${varias(sheets, Array.from({ length: 8 }, (_, i) => 1000 + i), TEST_SECRET)}`],
+    ['Varias ?b=: 15 boletas', `?b=${varias(sheets, Array.from({ length: 15 }, (_, i) => 1000 + i), TEST_SECRET)}`],
+    ['Varias ?b=: 100 boletas', `?b=${varias(sheets, Array.from({ length: 100 }, (_, i) => 1000 + i), TEST_SECRET)}`],
+    ['Varias ?b=: todas pagadas (sello)', `?b=${varias(sheets, [2000, 2001, 2002, 2003], TEST_SECRET)}`],
+    ['Varias ?b=: dos participantes', `?b=${varias(sheets, [27, 1, 2000, 427], TEST_SECRET)}`],
+    ['Varias ?b=: una cambió de dueño (CD nuevo → anulado)', `?b=${varias(sheets, [11, 20, 26], TEST_SECRET, { 20: 'OTRO' })}`],
+    ['Varias ?b=: firma alterada', `?b=${varias(sheets, [11, 20, 26], TEST_SECRET).replace(/.$/, (c) => (c === 'A' ? 'B' : 'A'))}`],
+    ['Varias ?b=: largo inválido', `?b=${varias(sheets, [11, 20, 26], TEST_SECRET).slice(1)}`],
+    ['Varias ?b=: empresa "demo"', `demo/?b=${varias(demoBook, [11, 20, 26, 1000], DEMO_KEY)}`]
   ];
   const themes = ['Neón 2099', 'Imperio Dorado', 'Carnaval Pop', 'Aurora Boreal', 'Fuego Volcánico', 'Titanio Cromado',
     'Esmeralda Mística', 'Atlántida', 'Mil y Una Noches', 'Gran Premio', 'Samurái Carmesí', 'Olimpo'];

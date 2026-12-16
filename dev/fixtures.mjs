@@ -5,7 +5,25 @@
  *  Configuracion:   B2 nombre del negocio
  *  Vendedores:      A cédula · B nombre · C celular
  */
+import crypto from 'node:crypto';
+
 export const TEST_SECRET = 'clave-de-prueba-solo-local';
+
+/**
+ * Enlace corto de varias boletas (?b=) armado como lo arma VendedoresGit (_buildVariasUrl_, docs/ENLACE-VARIAS-BOLETAS.md),
+ * con Node y sin el código de apps-script/src: sirve de referencia independiente para las pruebas y para npm run dev.
+ * lista: [[número, código H], …] en el orden del mensaje → valor de b.
+ */
+const B62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+const b62 = (n, len) => { let s = ''; for (let i = 0; i < len; i++) { s = B62[n % 62] + s; n = Math.floor(n / 62); } return s; };
+export function variasB(lista, key) {
+  const nums = lista.map(([n]) => parseInt(String(n).replace(/[^\d]/g, ''), 10));
+  const cds = lista.map(([, cd]) => encodeURIComponent(String(cd === null || cd === undefined ? '' : cd).trim().replace(/^0+/, '')));
+  const h = crypto.createHmac('sha256', key).update('BV1|' + nums.join(',') + '|' + cds.join(',')).digest();
+  let f = 0;
+  for (let i = 0; i < 6; i++) f = f * 256 + h[i];
+  return nums.map((n) => b62(n, 3)).join('') + b62(f % 218340105584896, 8);
+}
 
 export function book(base = 'http://localhost:5173') {
   const notif = Array.from({ length: 10 }, () => Array(51).fill(''));

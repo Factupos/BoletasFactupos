@@ -312,7 +312,7 @@ function bdgB64urlDecodeText_(str) {
 
 /**
  * BoletasDG · Api.gs — API JSON de solo lectura para la página pública.
- *  ?api=1&t=TOKEN  |  ?api=1&k=…&fe=…  |  ?api=1&k=…&cd=…  |  ?api=1&n=…&cd=…  |  ?api=1&img=logo|hero|poster|terms
+ *  ?api=1&t=TOKEN  |  ?api=1&b=VARIAS  |  ?api=1&k=…&fe=…  |  ?api=1&k=…&cd=…  |  ?api=1&n=…&cd=…  |  ?api=1&img=logo|hero|poster|terms
  *  &cliente=nombre → libro de esa empresa (Script Property CLIENTE_<cliente> = "ID_DEL_LIBRO|CLAVE").
  *  (no usar ?c=: Apps Script responde 400 a ese parámetro)  ·  Sin cliente → libro principal (SPREADSHEET_ID + SECRET_KEY).
  * El ID del libro y la clave nunca se incluyen en la respuesta.
@@ -347,6 +347,7 @@ function bdgResolve_(params) {
   // 1) Identificar boleta y vencimiento según el tipo de enlace
   var id = bdgIdentify_(params);
   if (id.error) return { status: 'invalid', brand: brand, message: id.error };
+  if (id.multi) return bdgResolveMulti_(id.multi, cfg, brand, today);   // ?b=: varias boletas, todo o nada
 
   // 2) Vencimiento (si el enlace lo trae)
   if (id.until !== null && id.until !== undefined && today > id.until) {
@@ -387,6 +388,8 @@ function bdgResolve_(params) {
  *  - ?k=HMAC&CD=TOKEN_H  → enlace de AppSheet (igual que el sistema original): k = HMAC del número
  *                          (no falsificable) y CD = Token de la columna H, que debe coincidir. Siempre activo.
  *  - ?t=TOKEN            → formato compacto: número + vencimiento + huella de H, cifrados y firmados.
+ *  - ?b=VARIAS           → varias boletas en un enlace corto de VendedoresGit (bdgMultiDecode_); se resuelve en
+ *                          bdgResolveMulti_ (firma con el H actual de cada boleta, todo o nada).
  *  - ?k=…&fe= | ?n=…&cd= → DESACTIVADOS salvo Script Property BDG_LEGACY = si
  *                          (fe sin firma permite alargar el vencimiento; n+cd admite adivinar códigos cortos).
  */
@@ -398,6 +401,13 @@ function bdgIdentify_(params) {
     var norm = bdgNorm_(dec.numero);
     if (!norm) return { error: 'Enlace inválido.' };
     return { numero: norm, until: dec.until, codeHash: dec.codeHash };
+  }
+
+  var b = String(params.b || '').trim();
+  if (b) {
+    var multi = bdgMultiDecode_(b);
+    if (!multi) return { error: 'Enlace inválido o incompleto. Solicita un enlace actualizado.' };
+    return { multi: multi, until: null };
   }
 
   var k = String(params.k || params.code || '').trim();
@@ -452,6 +462,171 @@ function bdgTicketFromRow_(numero, row) {
     paid: bdgAmount_(row[11]),
     due: bdgAmount_(row[12])
   };
+}
+
+/* ---- Varias boletas en un enlace corto (?b=) — formato de VendedoresGit: docs/ENLACE-VARIAS-BOLETAS.md ---- */
+
+var BDG_B62 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+var BDG_MULTI_MAX = 500;    // tope de boletas por enlace (el máximo por operación de VendedoresGit)
+var BDG_MULTI_GAP = 300;    // filas a esta distancia o menos se leen juntas, en un solo bloque
+
+/**
+ * ?b= = 3 caracteres base62 por boleta (0–238 327, cifra más significativa primero) + firma de 8.
+ * → { nums: [enteros en el orden del enlace], sig, link } | null si no es base62, mide menos de 14,
+ *   (largo − 8) no es múltiplo de 3 o trae más de BDG_MULTI_MAX boletas.
+ */
+function bdgMultiDecode_(b) {
+  b = String(b === null || b === undefined ? '' : b);
+  if (!/^[0-9A-Za-z]+$/.test(b) || b.length < 14 || (b.length - 8) % 3 !== 0) return null;
+  if ((b.length - 8) / 3 > BDG_MULTI_MAX) return null;
+  var nums = [];
+  for (var i = 0; i < b.length - 8; i += 3) {
+    nums.push((BDG_B62.indexOf(b.charAt(i)) * 62 + BDG_B62.indexOf(b.charAt(i + 1))) * 62 + BDG_B62.indexOf(b.charAt(i + 2)));
+  }
+  return { nums: nums, sig: b.slice(-8), link: b };
+}
+
+/**
+ * Firma del enlace (8 caracteres base62): HMAC-SHA256, con la clave de boletas de la empresa (la misma de ?k=), de
+ * "BV1|" + números en decimal separados por coma + "|" + CD de cada boleta separados por coma, con
+ * CD = encodeURIComponent(bdgCodeNorm_(columna H)). Los 6 primeros bytes (big-endian, 48 bits) mod 62^8.
+ */
+function bdgMultiSig_(nums, codes) {
+  var cds = codes.map(function (c) { return encodeURIComponent(bdgCodeNorm_(c)); });
+  var msg = 'BV1|' + nums.map(function (n) { return String(Number(n)); }).join(',') + '|' + cds.join(',');
+  var f = parseInt(bdgHmacHex_(bdgSecret_(), msg).slice(0, 12), 16) % 218340105584896;   // 62^8: cabe exacto en un double
+  var s = '';
+  for (var i = 0; i < 8; i++) { s = BDG_B62.charAt(f % 62) + s; f = Math.floor(f / 62); }
+  return s;
+}
+
+/**
+ * Varias boletas, TODO O NADA: se leen sus filas en lote, se firma con la columna H ACTUAL de cada una y se compara en
+ * tiempo constante. Firma distinta, una boleta que ya no está o una H vacía (salvo BDG_LEGACY = si, como ?k= sin CD)
+ * → ninguna boleta y un mensaje genérico (no dice cuál falló). Un CD nuevo (la boleta cambió de dueño) anula el enlace.
+ * Cada boleta trae su enlace propio ?t= (token: número + huella de H, sin vencimiento) para abrirla o verificarla sola,
+ * y un código corto para el talón que no revela la columna H.
+ */
+function bdgResolveMulti_(multi, cfg, brand, today) {
+  var fail = { status: 'revoked', brand: brand, multi: true,
+    message: 'Estas boletas ya no están disponibles o el enlace fue reemplazado. Solicita un enlace actualizado.' };
+  var norms = multi.nums.map(function (n) { return bdgNorm_(n); });   // 0–9999 → "0427"; fuera de rango → '' (no existe)
+  var found = bdgFindTickets_(norms, multi.link);
+  var rows = found.rows, codes = rows.map(function (r) { return r ? r[7] : ''; });
+  var sigOk = bdgCtEq_(bdgMultiSig_(multi.nums, codes), multi.sig);   // siempre se calcula (mismo trabajo en todo rechazo)
+  var complete = rows.every(function (r) { return !!r; });
+  var emptyH = codes.some(function (c) { return !bdgCodeNorm_(c); });
+  var legacy = String(bdgProp_('BDG_LEGACY')).toLowerCase() === 'si';
+  if (!sigOk || !complete || (emptyH && !legacy)) return fail;
+
+  var cache = bdgCache_();
+  if (cache && found.key) { try { cache.put(found.key, found.at.join(','), BDG_CFG.TTL_ROW); } catch (e) {} }   // como kr:
+
+  var tickets = [], seen = {}, ced = '', sameSeller = true, sellerRow = null;
+  rows.forEach(function (row, i) {
+    var c = bdgStr_(row[2]);
+    if (c) { if (!ced) { ced = c; sellerRow = row; } else if (c !== ced) sameSeller = false; }
+    if (seen[norms[i]]) return;                               // número repetido en el enlace: se muestra una vez
+    seen[norms[i]] = true;
+    var t = bdgTicketFromRow_(norms[i], row), h = bdgCodeNorm_(row[7]);
+    t.token = h ? bdgTokenEncode_(Number(norms[i]), null, row[7]) : '';
+    t.code = h ? bdgCardCode_(norms[i], h) : '';
+    tickets.push(t);
+  });
+  var out = {
+    status: 'ok', brand: brand, multi: true, tickets: tickets, until: null, today: bdgIso_(today),
+    security: bdgProof_(tickets.map(function (t) { return t.number; }).join(','), codes.join(','))
+  };
+  // B10 = Si: «Elige más números» abre la página del vendedor si todas las boletas son del mismo vendedor
+  var shop = cfg.seller && sellerRow && sameSeller ? bdgSellerShop_(cfg.seller, sellerRow) : '';
+  if (shop) out.shop = shop;
+  return out;
+}
+
+/** Código corto de la boleta para el talón: 8 caracteres sin 0/O/1/I, HMAC del número y su código H (no revela H). */
+function bdgCardCode_(norm, codeH) {
+  var A = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ', h = bdgHmacHex_(bdgSecret_() + '|bdg-card-v1', norm + '|' + bdgCodeNorm_(codeH)), s = '';
+  for (var i = 0; i < 8; i++) s += A.charAt(parseInt(h.substr(i * 2, 2), 16) & 31);
+  return s;
+}
+
+/**
+ * Filas A..M de varias boletas en pocas lecturas → { rows: [fila | null], at: [nº de fila | 0], key }.
+ * Fila candidata de cada número: la recordada para este enlace (br:, como kr:), la del índice por número (row:, el
+ * mismo de ?t=) o, sin índice, la de la numeración habitual (número + 2). Las candidatas cercanas se leen juntas en
+ * bloques y TODA fila leída se indexa por su columna A: un libro corrido unas filas también se resuelve sin más lecturas.
+ * Lo que falte: TextFinder si son pocas; si son muchas, una sola lectura de la columna A.
+ * La columna A de cada fila devuelta es ese número, comprobado en esta lectura (la caché solo dice dónde mirar).
+ */
+function bdgFindTickets_(norms, link) {
+  var out = { rows: norms.map(function () { return null; }), at: norms.map(function () { return 0; }), key: '' };
+  var sheet = bdgSs_().getSheetByName(BDG_CFG.SHEET_TICKETS);
+  var last = sheet ? sheet.getLastRow() : 0;
+  if (last < 2) return out;
+  var want = {}, hint = {}, found = {}, cache = bdgCache_();
+  norms.forEach(function (n) { if (n) want[n] = true; });
+  var list = Object.keys(want);
+  out.key = link ? bdgCk_('br:' + bdgHmacHex_('bdg-br', link).slice(0, 32)) : '';
+  if (cache) {
+    try {
+      var mem = out.key ? cache.get(out.key) : null;
+      if (mem) mem.split(',').forEach(function (r, i) { if (norms[i] && Number(r) >= 2) hint[norms[i]] = Number(r); });
+      var keys = list.filter(function (n) { return !hint[n]; }).map(function (n) { return bdgCk_('row:' + n); });
+      var got = keys.length ? cache.getAll(keys) || {} : {};
+      list.forEach(function (n) { var r = Number(got[bdgCk_('row:' + n)]); if (!hint[n] && r >= 2) hint[n] = r; });
+    } catch (e) {}
+  }
+  var take = function (blocks) {
+    blocks.forEach(function (b) {
+      for (var i = 0; i < b.rows.length; i++) {
+        var n = bdgNorm_(b.rows[i][0]);
+        if (n && want[n] && !found[n]) found[n] = { r: b.r0 + i, row: b.rows[i] };
+      }
+    });
+  };
+  take(bdgReadRows_(sheet, list.map(function (n) { return hint[n] || Number(n) + 2; }), last, 2));
+  var miss = list.filter(function (n) { return !found[n]; }), at = [];
+  if (miss.length && miss.length <= 3) {
+    var colA = sheet.getRange('A2:A');
+    miss.forEach(function (n) { var c = colA.createTextFinder(n).matchEntireCell(true).findNext(); if (c) at.push(c.getRow()); });
+  } else if (miss.length) {
+    var need = {}, col = sheet.getRange(2, 1, last - 1, 1).getValues();
+    miss.forEach(function (n) { need[n] = true; });
+    for (var i = 0; i < col.length; i++) { var n = bdgNorm_(col[i][0]); if (n && need[n]) { at.push(i + 2); delete need[n]; } }
+  }
+  if (at.length) take(bdgReadRows_(sheet, at, last, 0));
+  if (cache) {
+    var put = {};
+    list.forEach(function (n) { if (found[n] && hint[n] !== found[n].r) put[bdgCk_('row:' + n)] = String(found[n].r); });
+    try { if (Object.keys(put).length) cache.putAll(put, BDG_CFG.TTL_ROW); } catch (e) {}
+  }
+  norms.forEach(function (n, i) { if (n && found[n]) { out.rows[i] = found[n].row; out.at[i] = found[n].r; } });
+  return out;
+}
+
+/** Lee las filas pedidas (A..M) en bloques: filas a ≤ BDG_MULTI_GAP de distancia, en una sola lectura. → [{ r0, rows }] */
+function bdgReadRows_(sheet, list, last, margin) {
+  var rs = bdgAsc_(list.filter(function (r) { return r >= 2 && r <= last; }));
+  var out = [], i = 0;
+  while (i < rs.length) {
+    var a = rs[i], z = rs[i];
+    while (i + 1 < rs.length && rs[i + 1] - z <= BDG_MULTI_GAP) z = rs[++i];
+    i++;
+    var r0 = Math.max(2, a - margin), r1 = Math.min(last, z + margin);
+    out.push({ r0: r0, rows: sheet.getRange(r0, 1, r1 - r0 + 1, 13).getValues() });
+  }
+  return out;
+}
+
+/** Números en orden ascendente (inserción; sin el sort de los arreglos, que el control «nunca escribe» confunde con Range.sort). */
+function bdgAsc_(a) {
+  var out = [];
+  for (var i = 0; i < a.length; i++) {
+    var j = out.length;
+    while (j > 0 && out[j - 1] > a[i]) j--;
+    out.splice(j, 0, a[i]);
+  }
+  return out;
 }
 
 /* ---- Varios clientes (un libro por empresa) en una sola BoletaAPI ---- */

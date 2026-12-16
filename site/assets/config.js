@@ -21,6 +21,20 @@ window.BDG_CONFIG = Object.freeze({
     '¡Gracias por participar y mucha suerte! 🍀'
   ].join('\n'),
 
+  // Lo mismo con VARIAS boletas en un solo enlace (?b= de VendedoresGit): una sola imagen con todas.
+  // Variables: {cantidad} {numeros} {nombre} (si todas son del mismo participante) {empresa} {abonos} {saldo} {estado} {enlace}
+  SHARE_TEXT_MULTI: [
+    '🎟️ *{cantidad} boletas* · {empresa}',
+    '🔢 N.º {numeros}',
+    '👤 {nombre}',
+    '{estado}',
+    '',
+    'Puedes comprobar que son originales en este enlace:',
+    '{enlace}',
+    '',
+    '¡Gracias por participar y mucha suerte! 🍀'
+  ].join('\n'),
+
   // Al compartir se envía el afiche ORIGINAL de Notificaciones!B2 (p. ej. WebP 1440×1429, sin recomprimir).
   // Solo si no hay afiche se dibuja la boleta: 1080 px de ancho, JPEG.
   IMAGE: { width: 1080, quality: 0.9, qr: true },

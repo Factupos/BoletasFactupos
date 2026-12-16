@@ -80,6 +80,47 @@ img { max-width: 100%; }
 .chip[data-state="paid"] { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); border-color: color-mix(in srgb, var(--ok) 65%, transparent); }
 .chip[data-state="due"] { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); border-color: color-mix(in srgb, var(--warn) 65%, transparent); }
 
+/* ---------- Varias boletas (?b=): cuadrícula de casillas, cada una abre su boleta sola ---------- */
+.tk-multi { display: grid; justify-items: center; gap: 10px; margin-top: 20px; text-align: center; }
+.mt-grid { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); }
+/* pocas: dos o tres por fila y la última fila centrada (como en la imagen compartida) */
+.tk-multi[data-size="l"] .mt-grid, .tk-multi[data-size="m"] .mt-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.tk-multi[data-size="l"] .mt-grid > li { flex: 0 0 calc(50% - 5px); min-width: 0; }
+.tk-multi[data-size="m"] .mt-grid > li { flex: 0 0 calc((100% - 20px) / 3); min-width: 0; }
+.mt-grid > li { display: grid; }
+.mt { position: relative; display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 78px; padding: 12px 6px 10px;
+  border-radius: calc(var(--r) * .62); color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; contain: layout paint; container-type: inline-size;
+  background: linear-gradient(165deg, color-mix(in srgb, var(--a2) 13%, transparent), color-mix(in srgb, var(--a1) 4%, transparent));
+  border: 1px solid color-mix(in srgb, var(--a2) 34%, var(--line)); box-shadow: inset 0 1px 0 rgba(255,255,255,.07); }
+.tk-multi[data-size="l"] .mt { min-height: 118px; padding: 16px 8px 12px; }
+.tk-multi[data-size="m"] .mt { min-height: 96px; }
+a.mt { cursor: pointer; transition: transform .12s, border-color .2s; }
+a.mt:active { transform: scale(.97); }
+a.mt:focus-visible { outline: 3px solid var(--a2); outline-offset: 2px; }
+@media (hover: hover) { a.mt:hover { border-color: color-mix(in srgb, var(--a2) 70%, transparent); } }
+.mt::before { content: ""; position: absolute; left: 0; top: 18%; bottom: 18%; width: 4px; border-radius: 0 4px 4px 0; background: var(--muted); opacity: .55; }
+.mt[data-state="paid"]::before { background: var(--ok); opacity: 1; }
+.mt[data-state="due"]::before { background: var(--warn); opacity: 1; }
+.mt-n { font-family: var(--display); display: flex; justify-content: center; gap: .04em; font-size: 26px; font-size: min(28px, 25cqi); line-height: 1; font-weight: 900; font-variant-numeric: tabular-nums; }
+.tk-multi[data-size="l"] .mt-n { font-size: 40px; font-size: min(46px, 27cqi); }
+.tk-multi[data-size="m"] .mt-n { font-size: 30px; font-size: min(34px, 26cqi); }
+.tk-multi[data-size="s"] .mt-n .dg { filter: none; text-shadow: none; }   /* muchas casillas: sin sombras costosas */
+.mt-s { max-width: 100%; font-size: 10.5px; font-weight: 800; letter-spacing: .02em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tk-multi[data-size="l"] .mt-s { font-size: 12.5px; }
+.mt[data-state="paid"] .mt-s { color: var(--ok); }
+.mt[data-state="due"] .mt-s { color: var(--warn); }
+.mt-p { max-width: 100%; font-size: 11px; font-weight: 700; color: var(--ink); opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-go { position: absolute; top: 6px; right: 8px; font-size: 12px; line-height: 1; font-weight: 800; color: var(--muted); opacity: .8; }
+.mt-sk { pointer-events: none; }
+.mt-sk .sk { height: .8em; }
+.mt-hint { font-size: 12px; color: var(--muted); }
+/* Varias boletas: página sin animaciones continuas (fluida en cualquier celular). Quedan las de un solo paso
+   (entrada, resaltado en vivo, hojas) y el indicador de «Preparando imagen…». */
+html[data-mode="multi"] *:not(.btn-spin):not(.is-updated), html[data-mode="multi"] *::before, html[data-mode="multi"] *::after { animation: none !important; }
+html[data-mode="multi"] .tk.is-in { animation: tk-in .5s cubic-bezier(.2,.8,.2,1) both !important; }
+html[data-mode="multi"] .sheet[open] { animation: up .28s cubic-bezier(.2,.8,.2,1) !important; }
+html[data-mode="multi"] .fx { display: none; }
+
 .tk-body { padding: 6px var(--pad) 20px; }
 .fields { margin: 0; }
 .fld { padding: 12px 0; border-bottom: 1px solid var(--line); }

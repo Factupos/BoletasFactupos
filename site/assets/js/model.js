@@ -75,26 +75,49 @@ const NOTICES = {
   offline: { title: 'Sin conexión', icon: '↻' },
   missing: { title: 'Falta el enlace de la boleta', icon: '?' }
 };
+/** Enlace de varias boletas (?b=): los mismos avisos en plural. */
+const NOTICES_MULTI = {
+  revoked: { title: 'Boletas no válidas', icon: '⛔' },
+  error: { title: 'No pudimos cargar las boletas', icon: '↻' },
+  missing: { title: 'Falta el enlace de las boletas', icon: '?' }
+};
 
-/** Respuesta completa → modelo de vista. */
-export function toModel(res, { pageUrl = '', shareTemplate = '' } = {}) {
+/** Mensaje al compartir varias boletas si config.js no trae SHARE_TEXT_MULTI (mismas reglas que SHARE_TEXT). */
+export const SHARE_TEXT_MULTI = [
+  '🎟️ *{cantidad} boletas* · {empresa}',
+  '🔢 N.º {numeros}',
+  '👤 {nombre}',
+  '{estado}',
+  '',
+  'Puedes comprobar que son originales en este enlace:',
+  '{enlace}',
+  '',
+  '¡Gracias por participar y mucha suerte! 🍀'
+].join('\n');
+
+const securityOf = (s = {}) => ({
+  verified: s.verified === true,
+  fingerprint: clean(s.fingerprint),
+  issuedAt: clean(s.issuedAt),
+  nonce: clean(s.nonce),
+  issuedEpoch: num(s.issuedEpoch)
+});
+
+/** Respuesta completa → modelo de vista (una boleta, o varias con ?b=: kind 'multi'). plural: el enlace es de varias
+ *  boletas (los avisos van en plural aunque la respuesta no lo diga, p. ej. un error del servidor). */
+export function toModel(res, { pageUrl = '', shareTemplate = '', shareTemplateMulti = SHARE_TEXT_MULTI, plural = false } = {}) {
   res = res || {};
   const brand = buildBrand(res.brand);
   const status = ['ok', 'expired', 'paused', 'invalid', 'revoked', 'error'].includes(res.status) ? res.status : 'error';
+  const multi = res.multi === true;
   const base = { status, brand, until: isoToText(res.until), today: isoToText(res.today) };
   if (status !== 'ok') {
-    const n = NOTICES[status];
-    return { ...base, notice: { ...n, message: clean(res.message) || (status === 'error' ? 'Intenta de nuevo en unos segundos.' : '') } };
+    const n = ((multi || plural) && NOTICES_MULTI[status]) || NOTICES[status];
+    return { ...base, multi, notice: { ...n, message: clean(res.message) || (status === 'error' ? 'Intenta de nuevo en unos segundos.' : '') } };
   }
+  if (multi) return multiModel(res, base, { pageUrl, template: shareTemplateMulti || SHARE_TEXT_MULTI });
   const ticket = buildTicket(res.ticket);
-  const s = res.security || {};
-  const security = {
-    verified: s.verified === true,
-    fingerprint: clean(s.fingerprint),
-    issuedAt: clean(s.issuedAt),
-    nonce: clean(s.nonce),
-    issuedEpoch: num(s.issuedEpoch)
-  };
+  const security = securityOf(res.security);
   const template = shareTemplate;   // siempre automático (config.js SHARE_TEXT)
   // B10 = Si: «Elige más números» abre la página del vendedor de esta boleta (si no, AY2).
   const shop = safeUrl(res.ticket && res.ticket.shop, true) || brand.shop;
@@ -116,8 +139,113 @@ export function toModel(res, { pageUrl = '', shareTemplate = '' } = {}) {
   };
 }
 
-export function noticeModel(kind, message = '') {
-  return { status: kind, brand: buildBrand({}), notice: { ...NOTICES[kind], message } };
+/* ---------- Varias boletas (?b=) ---------- */
+
+const SAME = (list, f) => list.length > 0 && list.every((x) => f(x) === f(list[0]));
+
+/**
+ * Totales del enlace: abonos, saldo y valor (abonos + saldo) sumados. Sin saldo numérico en alguna boleta no se
+ * inventa el total (igual que progressOf). `each` = valor de cada boleta si todas valen lo mismo (pastilla «3 × $ …»).
+ */
+export function totalsOf(tickets) {
+  const count = tickets.length;
+  const paid = tickets.reduce((s, t) => s + (t.paid > 0 ? t.paid : 0), 0);
+  const known = count > 0 && tickets.every((t) => t.due !== null && t.due >= 0);
+  const due = tickets.reduce((s, t) => s + (t.due > 0 ? t.due : 0), 0);
+  const paidCount = tickets.filter((t) => t.state === 'paid').length;
+  const dueCount = tickets.filter((t) => t.state === 'due').length;
+  const state = count && paidCount === count ? 'paid' : dueCount ? 'due' : 'none';
+  const total = known ? paid + due : null;
+  const each = known && SAME(tickets, (t) => (t.paid > 0 ? t.paid : 0) + t.due) ? total / count : null;
+  return {
+    count, paid, due: known || dueCount ? due : null, total, each, state, paidCount, dueCount,
+    paidText: paid > 0 ? money(paid) : 'Sin abonos',
+    dueText: state === 'paid' ? money(0) : dueCount ? money(due) : '—',
+    totalText: total !== null && total > 0 ? money(total) : '',
+    progress: known ? progressOf(paid, due) : null
+  };
+}
+
+/** "0011 · 0020 · 0026" (como mucho `max`, luego «… y N más»). */
+export function numbersText(tickets, max = 30) {
+  const list = tickets.slice(0, max).map((t) => t.number).join(' · ');
+  return tickets.length > max ? `${list} … y ${tickets.length - max} más` : list;
+}
+
+function multiModel(res, base, { pageUrl, template }) {
+  const { brand } = base;
+  const raw = Array.isArray(res.tickets) ? res.tickets : [];
+  const pageBase = clean(pageUrl).split(/[?#]/)[0];
+  const tickets = raw.map((r) => {
+    const t = buildTicket(r);
+    const token = /^[A-Za-z0-9_-]{20,40}$/.test(clean(r && r.token)) ? clean(r.token) : '';
+    return {
+      ...t,
+      code: /^[A-Z0-9]{4,12}$/.test(clean(r && r.code)) ? clean(r.code) : '',
+      url: token && pageBase ? `${pageBase}?t=${token}` : ''   // la boleta sola (como hoy): abrir, verificar o compartir
+    };
+  });
+  // Mismo participante en todas → una sola ficha; si no, cada boleta muestra su nombre.
+  const holder = tickets.length && tickets.every((t) => t.found) && SAME(raw, (r) => [clean(r.name), clean(r.phone), clean(r.address)].join('|'))
+    ? { name: tickets[0].name, phone: tickets[0].phone, address: tickets[0].address } : null;
+  const totals = totalsOf(tickets);
+  const count = tickets.length;
+  const word = count === 1 ? 'boleta' : 'boletas';
+  return {
+    ...base, kind: 'multi', multi: true, tickets, holder, totals,
+    security: securityOf(res.security),
+    shop: safeUrl(res.shop, true) || brand.shop,
+    share: {
+      title: `${count} ${word} · ${brand.company}`,
+      basename: `Boletas-${count}-${slug(brand.company)}`,
+      filename: `Boletas-${count}-${slug(brand.company)}.jpg`,
+      label: 'Compartir boletas',
+      text: fillTemplate(template, {
+        cantidad: String(count), numeros: numbersText(tickets), nombre: holder ? holder.name : '', empresa: brand.company,
+        abonos: totals.paid > 0 ? totals.paidText : '', saldo: totals.dueCount ? totals.dueText : '',
+        estado: totals.dueCount ? `💳 *Saldo pendiente:* ${totals.dueText}` : '',
+        vence: '', enlace: pageUrl
+      }),
+      url: pageUrl
+    }
+  };
+}
+
+/** Celular para la imagen compartida de varias boletas: solo los 4 últimos dígitos («•••• 8508»). */
+export function maskPhone(v) {
+  const d = clean(v).replace(/\D/g, '');
+  return d.length >= 7 ? '•••• ' + d.slice(-4) : clean(v);
+}
+
+/**
+ * Datos del talón de VARIAS boletas (imagen compartida, sin DOM). Cada boleta: número, código corto, estado y su
+ * enlace propio (?t=, para su QR). stamp = sello CANCELADO cuando todas tienen saldo exactamente 0.
+ */
+export function multiStubData(m) {
+  const t = m.totals, h = m.holder, s = m.security || {};
+  return {
+    company: m.brand.company,
+    count: t.count,
+    holder: h ? { participant: h.name, address: h.address, phone: maskPhone(h.phone) } : null,
+    tickets: m.tickets.map((x) => ({
+      number: x.number, code: x.code, url: x.url, state: x.state, name: x.name,
+      status: x.state === 'paid' ? 'PAGADA' : x.state === 'due' ? `DEBE ${x.dueText}` : x.paid > 0 ? `ABONOS ${x.paidText}` : ''
+    })),
+    total: t.totalText ? { label: 'VALOR TOTAL', value: t.totalText, tone: 'ink', pill: t.each ? `${t.count} × ${money(t.each)}` : '' }
+      : { label: 'ABONOS', value: t.paidText, tone: t.paid > 0 ? 'ok' : 'muted', pill: '' },
+    due: {
+      label: 'SALDO PENDIENTE', value: t.dueText,
+      tone: t.state === 'paid' ? 'ok' : t.dueCount ? 'due' : 'muted',
+      pill: t.state !== 'paid' && t.progress && t.progress.pct > 0 ? `${t.progress.pct} % PAGADO` : ''
+    },
+    stamp: t.state === 'paid',
+    fingerprint: s.fingerprint || '',
+    url: (m.share && m.share.url) || ''
+  };
+}
+
+export function noticeModel(kind, message = '', multi = false) {
+  return { status: kind, multi, brand: buildBrand({}), notice: { ...((multi && NOTICES_MULTI[kind]) || NOTICES[kind]), message } };
 }
 
 /** Rellena {variables}; una línea cuya variable resulte vacía se elimina. */

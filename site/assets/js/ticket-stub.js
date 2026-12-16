@@ -8,7 +8,7 @@
  * Cada tema (Notificaciones!B7) viste el talón con su materia, tipografía y número propios (themes.js → stub).
  * Determinista: la textura usa una semilla fija por número de boleta.
  */
-import { stubData } from './model.js';
+import { stubData, multiStubData } from './model.js';
 import { rr, contain, spaced, drawQr } from './ticket-image.js';
 import { decode } from './poster.js';
 import { palette } from './themes.js';
@@ -187,7 +187,7 @@ function stamp(d, logo, R, rand) {
   x.font = `900 ${Math.round(R * 0.27)}px ${FONT}`; x.textBaseline = 'middle';
   spaced(x, 'CANCELADO', 0, by + bh / 2 + R * 0.01, R * 0.05, 'center');
   x.font = `700 ${Math.round(R * 0.095)}px ${FONT}`;
-  spaced(x, `N.º ${d.number}`, 0, R * 0.47, R * 0.03, 'center');
+  spaced(x, d.stampLine || `N.º ${d.number}`, 0, R * 0.47, R * 0.03, 'center');   // varias boletas: «3 BOLETAS»
 
   // desgaste: poros sin tinta, rayas y presión desigual
   x.globalCompositeOperation = 'destination-out';
@@ -214,12 +214,12 @@ function amountBox(ctx, x, y, w, h, item, pill, s) {
   rr(ctx, x, y, w, h, 20 * s);
   ctx.fillStyle = C.box; ctx.fill();
   ctx.lineWidth = (C.hard ? 4 : 2) * s; ctx.strokeStyle = C.boxLine; ctx.stroke();
-  const tone = item.tone === 'ok' ? C.ok : item.tone === 'due' ? C.due : C.muted;
+  const tone = item.tone === 'ok' ? C.ok : item.tone === 'due' ? C.due : item.tone === 'ink' ? C.accent : C.muted;   // ink: valor total (varias)
   rr(ctx, x, y + 22 * s, 7 * s, h - 44 * s, 3.5 * s); ctx.fillStyle = tone; ctx.fill();
   ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   ctx.fillStyle = C.label; ctx.font = `800 ${Math.round(22 * s)}px ${FONT}`;
   spaced(ctx, item.label, x + 32 * s, y + 20 * s, 3.4 * s);
-  ctx.fillStyle = item.tone === 'muted' ? C.muted : tone;
+  ctx.fillStyle = item.tone === 'muted' ? C.muted : item.tone === 'ink' ? C.ink : tone;
   const vmax = Math.round(70 * s);
   const vs = fit(ctx, item.value, 800, vmax, Math.round(36 * s), w - 64 * s);
   ctx.fillText(item.value, x + 32 * s, y + 56 * s + (vmax - vs) * 0.55);   // si encoge, queda centrado
@@ -842,6 +842,276 @@ export async function buildPosterTicket(poster, m, { logo = null, quality = 0.95
   const file = new File([blob], `${m.share.basename}.${ext}`, { type, lastModified: Date.now() });
   return {
     kind: 'poster-ticket', type, canvas, blob, file, original: false,
+    objectUrl: URL.createObjectURL(blob), width: W, height: H, bytes: blob.size,
+    png: () => new Promise((r) => canvas.toBlob(r, 'image/png'))
+  };
+}
+
+/* ---------- varias boletas (?b=) ---------- */
+
+/**
+ * Reparto de las boletas en el talón según cuántas son (medidas a 1440 px de ancho). Con pocas (2–6), casillas grandes
+ * en dos columnas, cada una con su QR (abre esa boleta sola, ?t=), como el talón de una boleta. Con más, casillas
+ * compactas sin QR (no se podría escanear a ese tamaño) y un solo QR con el enlace de todas junto al participante.
+ */
+export function multiLayout(n) {
+  if (n <= 6) return { cols: 2, gap: 22, qr: 176, label: 20, num: 118, code: 16, status: 18, name: 20 };
+  if (n <= 12) return { cols: 3, gap: 18, qr: 0, label: 17, num: 92, code: 15, status: 16, name: 17 };
+  if (n <= 30) return { cols: 4, gap: 16, qr: 0, label: 15, num: 74, code: 14, status: 15, name: 15 };
+  if (n <= 80) return { cols: 5, gap: 14, qr: 0, label: 0, num: 60, code: 13, status: 14, name: 0 };
+  if (n <= 200) return { cols: 6, gap: 12, qr: 0, label: 0, num: 50, code: 0, status: 14, name: 0 };
+  return { cols: 8, gap: 10, qr: 0, label: 0, num: 40, code: 0, status: 13, name: 0 };
+}
+
+/** Alto de una casilla (px a 1440): el QR manda en las grandes; en las compactas, la pila de textos. */
+export function multiCardHeight(L, named) {
+  if (L.qr) return 284;
+  return 16 + (L.label ? L.label + 8 : 0) + L.num + 8 + (L.code ? L.code + 8 : 0) + L.status + 16 + (named && L.name ? L.name + 10 : 0) + 14;
+}
+
+const MULTI_MAX_AREA = 15.5e6;   // px²: por debajo del límite de canvas de Safari (16,7 M); más grande, se reduce todo
+
+function statusPill(ctx, text, cx, y, size, tone, s) {
+  if (!text) return;
+  ctx.font = `800 ${Math.round(size * s)}px ${FONT}`;
+  const pw = ctx.measureText(text).width + text.length * 1.2 * s + 26 * s, ph = (size + 16) * s;
+  rr(ctx, cx - pw / 2, y, pw, ph, ph / 2);
+  ctx.save(); ctx.globalAlpha = C.dark ? 0.2 : 0.13; ctx.fillStyle = tone; ctx.fill(); ctx.restore();
+  ctx.lineWidth = 1.5 * s; ctx.strokeStyle = tone; ctx.globalAlpha = 0.55; ctx.stroke(); ctx.globalAlpha = 1;
+  ctx.fillStyle = tone; ctx.textBaseline = 'middle';
+  spaced(ctx, text, cx, y + ph / 2 + 1 * s, 1.2 * s, 'center');
+  ctx.textBaseline = 'top';
+}
+
+/** Una casilla: número del tema, estado (franja y pastilla), código corto y, con pocas boletas, su QR. */
+function multiCell(ctx, x, y, w, h, t, L, qr, named, s, DISPLAY, nw) {
+  if (C.hard) { rr(ctx, x + 6 * s, y + 6 * s, w, h, 18 * s); ctx.fillStyle = C.boxLine; ctx.fill(); }
+  rr(ctx, x, y, w, h, 18 * s);
+  ctx.fillStyle = C.box; ctx.fill();
+  ctx.lineWidth = (C.hard ? 3.5 : 2) * s; ctx.strokeStyle = C.boxLine; ctx.stroke();
+  const tone = t.state === 'paid' ? C.ok : t.state === 'due' ? C.due : C.muted;
+  rr(ctx, x, y + 18 * s, 6 * s, h - 36 * s, 3 * s); ctx.fillStyle = tone; ctx.fill();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  const QB = L.qr ? (L.qr + 20) * s : 0;
+  const bx = x + w - 18 * s - QB, by = y + 18 * s;
+  const lx = x + 22 * s, lr = L.qr ? bx - 14 * s : x + w - 16 * s, lw = lr - lx, cx = (lx + lr) / 2;
+  if (L.qr) {
+    rr(ctx, bx, by, QB, QB, 12 * s); ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.lineWidth = 2 * s; ctx.strokeStyle = C.rule; ctx.stroke();
+    if (qr) drawQr(ctx, qr, bx + 10 * s, by + 10 * s, L.qr * s);
+    const qcx = bx + QB / 2, cap = 'ESCANEA PARA VERIFICAR';
+    ctx.fillStyle = C.accent; fit(ctx, cap, 800, Math.round(13 * s), Math.round(10 * s), QB);
+    spaced(ctx, cap, qcx, by + QB + 13 * s, 1.6 * s, 'center');
+    if (t.code) {
+      ctx.fillStyle = C.text; fit(ctx, t.code, 700, Math.round(L.code * s), Math.round(11 * s), QB, MONO);
+      spaced(ctx, t.code, qcx, by + QB + 34 * s, 1.5 * s, 'center');
+    }
+  }
+  let yy = y + (L.qr ? 26 : 16) * s;
+  if (L.label) {
+    ctx.fillStyle = C.label; ctx.font = `800 ${Math.round(L.label * s)}px ${FONT}`;
+    spaced(ctx, 'BOLETA N.º', cx, yy, L.label * 0.2 * s, 'center');
+    yy += (L.label + (L.qr ? 12 : 8)) * s;
+  }
+  const NS = Math.round(L.num * s);
+  const ns = fit(ctx, t.number, nw, NS, Math.round(NS * 0.5), (lw - 24 * s) * (C.numFit || 1), DISPLAY);
+  drawNumber(ctx, t.number, cx, yy + (NS - ns) / 2, ns, Math.max(2, L.num * 0.05) * s, DISPLAY, nw);
+  yy += NS + (L.qr ? 16 : 8) * s;
+  if (!L.qr && L.code && t.code) {
+    ctx.fillStyle = C.text; fit(ctx, t.code, 700, Math.round(L.code * s), Math.round(10 * s), lw, MONO);
+    spaced(ctx, t.code, cx, yy, 1.2 * s, 'center');
+  }
+  if (!L.qr && L.code) yy += (L.code + 8) * s;
+  const tn = t.state === 'paid' ? C.ok : t.state === 'due' ? C.due : C.muted;
+  ctx.font = `800 ${Math.round(L.status * s)}px ${FONT}`;
+  statusPill(ctx, t.status && ctx.measureText(t.status).width < lw - 30 * s ? t.status : t.state === 'paid' ? '✓' : t.status ? t.status.split(' ')[0] : '', cx, yy, L.status, tn, s);
+  yy += (L.status + 16 + 10) * s;
+  if (named && L.name) {
+    ctx.fillStyle = C.ink; ctx.font = `700 ${Math.round(L.name * s)}px ${FONT}`;
+    ctx.fillText(ellipsis(ctx, t.name, lw - 8 * s), cx, yy);
+  }
+}
+
+/**
+ * Imagen compartida de VARIAS boletas (?b=): un talón con todas (casillas pequeñas con número, estado y código; con
+ * pocas, también su QR) + el afiche B2 a tamaño real, separados por la perforación. C7 decide arriba o abajo, como con
+ * una boleta. Sin afiche, solo el talón. El ancho es el del afiche y el alto crece con las boletas (la imagen de UNA
+ * boleta no cambia). Si fuera más grande de lo que un celular puede dibujar, se reduce entera.
+ */
+export async function buildPosterTickets(poster, m, { logo = null, quality = 0.95, theme = m.brand.theme } = {}) {
+  const d = multiStubData(m);
+  const th = palette(theme);
+  C = th.stub;
+  const DISPLAY = `"${th.font.family}", ${FONT}`;
+  const nw = th.font.canvasNum || th.font.num;
+  const L = multiLayout(d.count), named = !d.holder;
+  const dec = poster ? await decode(poster.blob) : null;
+  let qrcode = null;
+  try { ({ default: qrcode } = await import('./vendor/qrcode.js')); } catch { qrcode = null; }
+  const mkQr = (url, level) => { if (!qrcode || !url) return null; try { const q = qrcode(0, level); q.addData(url); q.make(); return q; } catch { return null; } };
+  const cellQr = L.qr ? d.tickets.map((t) => mkQr(t.url, 'M')) : [];
+  const master = !L.qr && d.url.length <= 420 ? mkQr(d.url, 'L') : null;   // muy largo: no se podría escanear
+
+  // ---- medidas (a 1440 px; × s) ----
+  const geo = (W) => {
+    const s = W / 1440, P = dec ? Math.round(poster.height * W / poster.width) : 0;
+    const CW = W - 112 * s, ch = multiCardHeight(L, named) * s, gap = L.gap * s;
+    const cw = (CW - (L.cols - 1) * gap) / L.cols, rows = Math.ceil(d.count / L.cols);
+    const hy = 120 * s, MQ = 170 * s, MB = MQ + 24 * s;
+    const block = Math.max(d.holder ? 198 * s : 80 * s, master ? MB + 58 * s : 0);
+    const gy = hy + block + 30 * s, gridH = rows * ch + (rows - 1) * gap;
+    const ty = gy + gridH + 30 * s, boxH = 148 * s;
+    const content = ty + boxH + (d.fingerprint ? 34 : 0) * s + (d.stamp ? 68 : 44) * s;   // huella: renglón propio dentro del marco
+    const SH = Math.ceil(content + (dec ? 26 * s : 0));
+    return { W, s, P, CW, ch, cw, gap, rows, hy, MQ, MB, gy, ty, boxH, SH, H: SH + P };
+  };
+  let g = geo(dec ? poster.width : 1440);
+  if (g.W * g.H > MULTI_MAX_AREA) g = geo(Math.floor(g.W * Math.sqrt(MULTI_MAX_AREA / (g.W * g.H))));
+  const { W, s, P, CW, ch, cw, gap, hy, MQ, MB, gy, ty, boxH, SH, H } = g;
+  const sz = (n) => Math.round(n * s);
+  const below = !!dec && m.brand.stubPos === 'bottom';
+  const Y = below ? P : 0;
+  const edgeY = below ? Y : Y + SH;
+  const perfY = below ? Y + 26 * s : Y + SH - 26 * s;
+  const O = below ? perfY : Y;
+  const LX = 56 * s;
+  const rand = rng(d.tickets.reduce((a, t) => a + Number(t.number), 0) * 7919 + d.count * 131 + 17);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
+
+  // ---- afiche (1:1 salvo que haya hecho falta reducir) ----
+  let notch = '#121318';
+  if (dec) {
+    const py = below ? 0 : SH;
+    if (W === poster.width) { ctx.imageSmoothingEnabled = false; ctx.drawImage(dec.im, 0, py); }
+    else { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(dec.im, 0, py, W, P); }
+    URL.revokeObjectURL(dec.url);
+    try {
+      const px = ctx.getImageData(0, below ? P - 6 : SH, W, 6).data;
+      let r = 0, gg = 0, b = 0, n = 0;
+      for (let i = 0; i < px.length; i += 16) { r += px[i]; gg += px[i + 1]; b += px[i + 2]; n++; }
+      notch = `rgb(${Math.round(r / n * 0.28)},${Math.round(gg / n * 0.28)},${Math.round(b / n * 0.28)})`;
+    } catch { /* tono por defecto */ }
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  // ---- papel ----
+  const pg = ctx.createLinearGradient(0, Y, 0, Y + SH);
+  pg.addColorStop(0, C.paper[0]); pg.addColorStop(1, C.paper[1]);
+  ctx.fillStyle = pg; ctx.fillRect(0, Y, W, SH);
+  paperTexture(ctx, 0, Y, W, SH, rand);
+  const OFF = { cx: -1e5, numY: -1e5, numH: 0, qx: -1e5, qy: -1e5, QR: 0 };   // sin talón desprendible: sin adorno del QR
+  deco(ctx, { W, top: Y, bottom: Y + SH, frameTop: below ? perfY + 14 * s : Y + 12 * s, frameBottom: below ? H - 14 * s : (dec ? perfY - 22 * s : Y + SH - 12 * s), s, rand, below, slot: OFF });
+  if (dec) {
+    const sh = ctx.createLinearGradient(0, edgeY, 0, edgeY + (below ? 14 : -14) * s);
+    sh.addColorStop(0, 'rgba(0,0,0,.12)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sh; ctx.fillRect(0, below ? edgeY : edgeY - 14 * s, W, 14 * s);
+    microLine(ctx, `${d.company.toUpperCase()}   •   ${d.count} BOLETAS   •   ORIGINALES VERIFICABLES EN LÍNEA`, (edgeY + perfY) / 2, W, sz(11), C.micro);
+    const NR = 24 * s;
+    ctx.fillStyle = notch;
+    for (const cx of [0, W]) { ctx.beginPath(); ctx.arc(cx, perfY, NR, 0, Math.PI * 2); ctx.fill(); }
+    dashed(ctx, NR + 16 * s, perfY, W - NR - 16 * s, perfY, s);
+  }
+
+  // ---- encabezado: logo + empresa · «3 BOLETAS» ----
+  const top = O + 30 * s, LOGO = 62 * s;
+  ctx.save();
+  rr(ctx, LX, top, LOGO, LOGO, 16 * s); ctx.fillStyle = '#ffffff'; ctx.fill();
+  ctx.lineWidth = 2 * s; ctx.strokeStyle = C.rule; ctx.stroke();
+  ctx.clip();
+  if (logo) contain(ctx, logo, LX + 7 * s, top + 7 * s, LOGO - 14 * s, LOGO - 14 * s);
+  ctx.restore();
+  if (!logo) monogram(ctx, d.company.charAt(0).toUpperCase(), LX + LOGO / 2, top + LOGO / 2, LOGO * 0.32, C.accent);
+  const pill = `${d.count} BOLETAS`;
+  ctx.font = `800 ${sz(20)}px ${FONT}`;
+  const pw = ctx.measureText(pill).width + pill.length * 2.4 * s + 40 * s, ph = 46 * s, px = LX + CW - pw;
+  rr(ctx, px, top + (LOGO - ph) / 2, pw, ph, ph / 2); ctx.fillStyle = C.pillBg; ctx.fill();
+  ctx.lineWidth = (C.hard ? 2.5 : 1.5) * s; ctx.strokeStyle = C.hard ? C.boxLine : C.rule; ctx.stroke();
+  ctx.fillStyle = C.pill; ctx.textBaseline = 'middle';
+  spaced(ctx, pill, px + pw / 2, top + LOGO / 2 + 1 * s, 2.4 * s, 'center');
+  ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+  const tx = LX + LOGO + 22 * s, tw = px - 24 * s - tx;
+  const kicker = 'COMPROBANTE OFICIAL DE PARTICIPACIÓN';
+  ctx.fillStyle = C.accent; fit(ctx, kicker, 800, sz(16), sz(11), tw - kicker.length * 3 * s);
+  spaced(ctx, kicker, tx, top + 3 * s, 3 * s);
+  ctx.fillStyle = C.ink;
+  fit(ctx, d.company, th.font.title, sz(40), sz(22), tw, DISPLAY);
+  ctx.fillText(ellipsis(ctx, d.company, tw), tx, top + 24 * s);
+  ctx.fillStyle = C.rule;
+  ctx.fillRect(LX, O + 106 * s, CW, 2 * s);
+
+  // ---- participante (uno para todas) · QR de todas a la derecha cuando las casillas no llevan el suyo ----
+  const LW = master ? CW - MB - 40 * s : CW;
+  const label = (t, x, y) => { ctx.fillStyle = C.label; ctx.font = `800 ${sz(22)}px ${FONT}`; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; spaced(ctx, t, x, y, 3.6 * s); };
+  const write = (b, x, y, lh) => { ctx.fillStyle = C.ink; ctx.font = b.font; ctx.textAlign = 'left'; b.lines.forEach((l, i) => ctx.fillText(l, x, y + i * b.size * lh)); };
+  if (d.holder) {
+    const aw = LW * 0.6, phX = LX + LW * 0.64, phW = LX + LW - phX;
+    const name = textBlock(ctx, d.holder.participant, { weight: 800, max: sz(60), one: sz(42), two: sz(30), min: sz(26), width: LW });
+    const addr = textBlock(ctx, d.holder.address, { weight: 600, max: sz(40), one: sz(30), two: sz(24), min: sz(20), width: aw });
+    const phone = textBlock(ctx, d.holder.phone, { weight: 700, max: sz(40), one: sz(28), min: sz(26), width: phW, lines: 1 });
+    label('PARTICIPANTE', LX, O + hy);
+    write(name, LX, O + hy + 27 * s, 1.06);
+    label('DIRECCIÓN', LX, O + hy + 113 * s);
+    write(addr, LX, O + hy + 140 * s, 1.08);
+    label('CELULAR', phX, O + hy + 113 * s);
+    write(phone, phX, O + hy + 140 * s, 1.08);
+  } else {
+    label('PARTICIPANTES', LX, O + hy);
+    ctx.fillStyle = C.ink; fit(ctx, 'Varios · el nombre va en cada boleta', 700, sz(32), sz(22), LW);
+    ctx.fillText('Varios · el nombre va en cada boleta', LX, O + hy + 30 * s);
+  }
+  if (master) {
+    const bx = LX + CW - MB, by = O + hy;
+    rr(ctx, bx, by, MB, MB, 14 * s); ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.lineWidth = 2 * s; ctx.strokeStyle = C.rule; ctx.stroke();
+    drawQr(ctx, master, bx + 12 * s, by + 12 * s, MQ);
+    const cap = 'ESCANEA PARA VERIFICAR', cap2 = `LAS ${d.count} BOLETAS`;   // dos renglones, al ancho del QR
+    ctx.fillStyle = C.accent; ctx.textBaseline = 'top';
+    fit(ctx, cap, 800, sz(14), sz(10), MB - cap.length * 1.6 * s);
+    spaced(ctx, cap, bx + MB / 2, by + MB + 12 * s, 1.6 * s, 'center');
+    ctx.fillStyle = C.ink; fit(ctx, cap2, 800, sz(15), sz(10), MB - cap2.length * 1.6 * s);
+    spaced(ctx, cap2, bx + MB / 2, by + MB + 32 * s, 1.6 * s, 'center');
+  }
+
+  // ---- boletas ----
+  for (let i = 0; i < d.count; i++) {
+    const r = Math.floor(i / L.cols), c = i % L.cols;
+    const inRow = Math.min(L.cols, d.count - r * L.cols);
+    const x = LX + (L.cols - inRow) * (cw + gap) / 2 + c * (cw + gap);   // fila incompleta: centrada
+    multiCell(ctx, x, O + gy + r * (ch + gap), cw, ch, d.tickets[i], L, cellQr[i] || null, named, s, DISPLAY, nw);
+  }
+
+  // ---- valor total / saldo de todas ----
+  const bgap = 24 * s, bw = (CW - bgap) / 2;
+  amountBox(ctx, LX, O + ty, bw, boxH, d.total, d.total.pill, s);
+  amountBox(ctx, LX + bw + bgap, O + ty, bw, boxH, d.stamp ? { ...d.due, label: 'SALDO' } : d.due, d.due.pill, s);
+  if (d.fingerprint) {                            // huella de esta emisión (como bajo el QR del talón de una boleta)
+    ctx.fillStyle = C.muted; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.font = `600 ${sz(15)}px ${MONO}`;
+    spaced(ctx, `HUELLA ${d.fingerprint}`, W / 2, O + ty + boxH + (d.stamp ? 40 : 18) * s, 1.5 * s, 'center');
+  }
+  if (d.stamp) {
+    const R = 104 * s, st = stamp({ company: d.company, number: '', stampLine: `${d.count} BOLETAS` }, logo, R, rand);
+    ctx.save();
+    ctx.translate(LX + bw + bgap + bw * 0.74, O + ty + boxH * 0.62);
+    ctx.rotate(-0.2);
+    ctx.globalAlpha = C.dark ? 0.92 : 0.88;
+    ctx.globalCompositeOperation = C.dark ? 'source-over' : 'multiply';
+    ctx.drawImage(st, -st.width / 2, -st.height / 2);
+    ctx.restore();
+  }
+
+  // ---- exportar: WebP si el navegador lo genera; si no, JPEG de alta calidad ----
+  let blob = await new Promise((r) => canvas.toBlob(r, 'image/webp', quality));
+  if (!blob || blob.type !== 'image/webp') blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', quality));
+  if (!blob) throw new Error('No se pudo generar la imagen');
+  const type = blob.type, ext = type === 'image/webp' ? 'webp' : 'jpg';
+  const file = new File([blob], `${m.share.basename}.${ext}`, { type, lastModified: Date.now() });
+  return {
+    kind: 'poster-tickets', type, canvas, blob, file, original: false,
     objectUrl: URL.createObjectURL(blob), width: W, height: H, bytes: blob.size,
     png: () => new Promise((r) => canvas.toBlob(r, 'image/png'))
   };
