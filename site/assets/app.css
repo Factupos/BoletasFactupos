@@ -210,6 +210,16 @@ html[data-mode="multi"] .fx { display: none; }
 @keyframes shop-nudge { 50% { transform: translateX(4px); } }
 html:not([data-state="ok"]) .shop { margin-top: -4px; }
 
+/* ---------- Firma FactuPos (solo página, nunca en la imagen) ---------- */
+.credit { justify-self: center; display: inline-flex; align-items: center; gap: 7px; margin-top: 6px; padding: 8px 14px; border-radius: 999px;
+  font-size: 12px; letter-spacing: .02em; color: var(--muted); text-decoration: none; opacity: .8; -webkit-tap-highlight-color: transparent;
+  border: 1px solid var(--line); background: rgba(255,255,255,.03); transition: opacity .2s, color .2s, border-color .2s; }
+.credit img { display: block; width: 25px; height: 16px; }
+.credit b { font-weight: 700; color: var(--ink); }
+.credit:active, .credit:focus-visible { opacity: 1; }
+.credit:focus-visible { outline: 2px solid var(--a2); outline-offset: 3px; }
+@media (hover: hover) { .credit:hover { opacity: 1; border-color: color-mix(in srgb, var(--a2) 50%, transparent); } }
+
 /* ---------- Avisos ---------- */
 .notice { margin-top: 12vh; padding: 28px 22px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); text-align: center; box-shadow: 0 30px 70px rgba(0,0,0,.5); }
 .notice-logo { width: 72px; height: 72px; margin: 0 auto 12px; border-radius: 20px; display: grid; place-items: center; overflow: hidden; background: rgba(255,255,255,.06); font-size: 32px; }
@@ -307,6 +317,7 @@ dialog::backdrop { background: rgba(2,4,12,.7); backdrop-filter: blur(4px); }
   .notice { grid-column: 1 / -1; width: 460px; justify-self: center; }
   .poster { position: sticky; top: 24px; grid-column: 2; grid-row: 1 / span 3; }
   .shop { grid-column: 1; }
+  .credit { grid-column: 1 / -1; }
   html:not([data-state="ok"]) .shop { grid-column: 1 / -1; width: 460px; justify-self: center; }
   .sheet { margin: auto; border-radius: 24px; }
   .actions { width: 440px; left: max(14px, calc((100vw - 980px) / 2 + 14px)); right: auto; background: none; justify-content: stretch; }
