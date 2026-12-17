@@ -6,6 +6,9 @@
  *  - /fixtures (con CORS) y /fixtures-nocors (sin CORS: fuerza el proxy de imágenes).
  *  - /demo/ = página de una segunda empresa ficticia (otro libro y otra clave) · /<cliente>/ de clientes.txt.
  *  Opcional: DELAY=1500 npm run dev   (simula la latencia de Apps Script)
+ *            IMG_DELAY=22000          (proxy de imágenes lento: red móvil débil bajando un afiche de 1,4 MB)
+ *            NOCORS=1                 (afiche B2 y logo sin CORS: todo por el proxy, como con Drive; abrir la
+ *                                      boleta en http://127.0.0.1:5173/?t=… para que las imágenes sean de otro origen)
  */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -21,6 +24,7 @@ const FIX = path.join(here, 'fixtures');
 const PORT = Number(process.env.PORT || 5173);
 const BASE = `http://localhost:${PORT}`;
 const DELAY = Number(process.env.DELAY || 0);
+const IMG_DELAY = Number(process.env.IMG_DELAY || 0);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json' };
 
 const fetchMap = {};
@@ -29,6 +33,9 @@ for (const f of ['logo.png', 'hero.png', 'poster.png']) {
   fetchMap[`${BASE}/fixtures-nocors/${f}`] = { type: 'image/png', file: path.join(FIX, f) };
 }
 const sheets = book(BASE);
+// Sin CORS: abrir la boleta en http://127.0.0.1:5173/?t=… (otro origen que localhost) para que la página no pueda
+// leerlas y use el proxy, como con Drive.
+if (process.env.NOCORS) for (const i of [1, 3, 4, 5]) sheets.Notificaciones[1][i] = sheets.Notificaciones[1][i].replace('/fixtures/', '/fixtures-nocors/');
 // Varias boletas (?b=): participantes ficticios con boletas de 100.000 (abonadas, pagadas o sin abonos)
 const P1 = ['Laura Gómez Arango', '310 555 8508', 'Barrio Laureles, Medellín'];
 const P2 = ['Andrés Felipe Ruiz', '300 777 1234', 'Cra 70 # 45-12, Envigado'];
@@ -108,6 +115,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (url.pathname === '/api') {
       if (DELAY) await new Promise((r) => setTimeout(r, DELAY));
+      if (IMG_DELAY && url.searchParams.has('img')) await new Promise((r) => setTimeout(r, IMG_DELAY));
       gas.newExecution();
       const out = gas.ctx.bdgHandleApi({ parameter: Object.fromEntries(url.searchParams) });
       return send(200, out.content, 'application/json', { 'Access-Control-Allow-Origin': '*' });

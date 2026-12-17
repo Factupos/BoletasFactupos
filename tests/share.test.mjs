@@ -30,7 +30,7 @@ Object.defineProperty(globalThis, 'navigator', {
   value: { canShare: (d) => !!(d && d.files), share: async (d) => { shared.push(d); } }
 });
 
-const { initShare, prepare, setGate, withFallback } = await import('../site/assets/js/share.js');
+const { initShare, prepare, upgrade, setGate, withFallback } = await import('../site/assets/js/share.js');
 
 const calls = { refresh: 0, rebuild: 0 };
 let fresh = true;
@@ -96,6 +96,38 @@ test('una imagen que llega tarde (de datos ya reemplazados) no se usa', async ()
   await tick(); await tick();
   await dom.shareBtn.click();
   assert.equal(shared.at(-1).files[0].name, 'nueva.jpg');
+});
+
+test('afiche lento: se comparte ya la boleta y la imagen con afiche la reemplaza al llegar, sin bloquear el botón', async () => {
+  shared.length = 0;
+  setGate('ok');
+  const m = model('0027');
+  prepare(Promise.resolve(image('rapida')), m);
+  await tick();
+  assert.equal(dom.shareBtn.disabled, false);
+  await dom.shareBtn.click();
+  assert.equal(shared.at(-1).files[0].name, 'rapida.jpg');
+  assert.equal(upgrade(image('con-afiche'), m), true);
+  assert.equal(dom.shareBtn.disabled, false, 'el cambio no vuelve a bloquear el botón');
+  assert.equal(label(), 'Compartir boleta');
+  await dom.shareBtn.click();
+  assert.equal(shared.at(-1).files[0].name, 'con-afiche.jpg');
+});
+
+test('imagen con afiche de datos ya reemplazados o con otra en preparación: no se usa', async () => {
+  shared.length = 0;
+  setGate('ok');
+  const viejo = model('0027'), nuevo = model('0027 pagada');
+  prepare(Promise.resolve(image('pagada')), nuevo);
+  await tick();
+  assert.equal(upgrade(image('afiche-viejo'), viejo), false);
+  const next = deferred();
+  prepare(next.promise, nuevo);
+  assert.equal(upgrade(image('afiche-a-medias'), nuevo), false, 'hay otra imagen en preparación');
+  next.resolve(image('pagada-2'));
+  await tick();
+  await dom.shareBtn.click();
+  assert.equal(shared.at(-1).files[0].name, 'pagada-2.jpg');
 });
 
 test('sin conexión con el servidor: el botón reintenta y no comparte', async () => {

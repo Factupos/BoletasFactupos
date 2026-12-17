@@ -6,6 +6,7 @@ const cfg = window.BDG_CONFIG || {};
 const boot = window.__bdg || {};
 const CACHE_PREFIX = 'bdg:v1:';
 const CACHE_MAX_AGE = 7 * 24 * 3600 * 1000;   // última versión conocida: se pinta al instante y se refresca en vivo
+const IMG_TIMEOUT_MS = 60000;                 // logo / encabezado / afiche por el proxy (ver proxiedImageRaw)
 const store = (() => { try { return window.localStorage; } catch { return null; } })();
 const client = boot.client || '';                                   // empresa de esta página ('' = libro principal)
 const CACHE_KEY = CACHE_PREFIX + (client ? client + '|' : '') + (boot.query || '');
@@ -75,7 +76,9 @@ export async function proxiedImage(name) {
 
 /** Igual, con la marca `original` (el afiche B2 llega sin recomprimir cuando es posible). */
 export async function proxiedImageRaw(name) {
-  const r = await getJson(apiUrl({ img: name }), 20000);
+  // 60 s: en red móvil débil un afiche de ~1,4 MB puede pasar de 20 s; cortarlo antes tiraba lo descargado y se
+  // volvía a empezar de cero. No bloquea el botón: la boleta se comparte sin esperar al afiche (main.js, BUDGET_MS).
+  const r = await getJson(apiUrl({ img: name }), IMG_TIMEOUT_MS);
   if (r && r.status === 'ok' && /^data:image\//.test(r.dataUrl)) return r;
   throw new Error('proxy ' + (r && r.status));
 }

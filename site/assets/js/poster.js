@@ -29,8 +29,8 @@ async function fetchDirect(url) {
   return { blob, original: true };
 }
 
-async function viaProxy(proxyRaw) {
-  const r = await proxyRaw('poster');
+async function viaProxy(proxyRaw, name) {
+  const r = await proxyRaw(name);
   return { blob: dataUrlToBlob(r.dataUrl), original: r.original !== false };
 }
 
@@ -45,8 +45,8 @@ export function decode(blob) {
   });
 }
 
-async function download(url, proxyRaw) {
-  const tries = isDrive(url) ? [() => viaProxy(proxyRaw)] : [() => fetchDirect(url), () => viaProxy(proxyRaw)];
+async function download(url, proxyRaw, name) {
+  const tries = isDrive(url) ? [() => viaProxy(proxyRaw, name)] : [() => fetchDirect(url), () => viaProxy(proxyRaw, name)];
   for (const t of tries) { try { return await t(); } catch { /* siguiente */ } }
   throw new Error('afiche no disponible');
 }
@@ -81,17 +81,18 @@ const forget = (url) => store().then((c) => c.delete(keyOf(url))).catch(() => {}
 /**
  * Afiche listo para la página y la imagen. Devuelve { blob, type, width, height, bytes, original, displayUrl, im }.
  * displayUrl vive mientras la página esté abierta (vista y visor); `im` ya decodificada se reutiliza al componer.
+ * `name` = imagen del proxy ('poster', 'logo', 'hero'): el logo y el encabezado usan la misma copia local.
  */
-export async function loadPoster(url, proxyRaw) {
+export async function loadPoster(url, proxyRaw, name = 'poster') {
   if (!url) throw new Error('sin afiche');
   let got = await fromStore(url), dec = null;
   if (got) {
     dec = await decode(got.blob).catch(() => null);
     if (!dec) { forget(url); got = null; }                                   // copia dañada: se descarga
-    else if (got.age > RENEW_MS) setTimeout(() => download(url, proxyRaw).then((g) => toStore(url, g)).catch(() => {}), 5000);
+    else if (got.age > RENEW_MS) setTimeout(() => download(url, proxyRaw, name).then((g) => toStore(url, g)).catch(() => {}), 5000);
   }
   if (!got) {
-    got = await download(url, proxyRaw);
+    got = await download(url, proxyRaw, name);
     dec = await decode(got.blob);
     toStore(url, got);
   }

@@ -11,7 +11,7 @@ import { loadTicket, cached, proxiedImage, proxiedImageRaw, linkQuery } from './
 import { toModel, noticeModel, canonicalUrl } from './model.js';
 import { renderTicket, renderNotice, renderSeal, setSyncing, toast, startClock, initViewer, openDialog, closeOnBackdrop, setPosterOriginal, renderMultiSkeleton } from './view.js';
 import { applyTheme, palette, themeFontReady } from './themes.js';
-import { initShare, prepare, setGate, withFallback } from './share.js';
+import { initShare, prepare, upgrade, setGate, withFallback } from './share.js';
 
 const cfg = window.BDG_CONFIG || {};
 const MULTI = !!(window.__bdg && window.__bdg.multi);   // enlace de varias boletas (?b=)
@@ -28,10 +28,14 @@ const LIVE_EVERY_MS = 20000;          // consulta en vivo mientras la página es
 const LIVE_FOR_MS = 30 * 60 * 1000;   // deja de consultar tras 30 min sin volver a la pestaña
 const FRESH_MS = 45000;               // se comparte solo lo confirmado por el servidor hace menos de 45 s
 const RECHECK_MS = 8000;              // al volver a la página tras más de 8 s, se reconfirma antes de compartir
+const BUDGET_MS = 4000;               // con los datos ya aquí, lo que el botón espera al afiche: si tarda más (red móvil
+                                      // débil, primera visita), se comparte ya la boleta y la del afiche la reemplaza al llegar
 let liveTimer = 0, liveUntil = 0, liveBusy = false;
 let verifiedAt = 0;                   // última confirmación del servidor de lo que está en pantalla
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+/** `p` si llega en `ms`; si no (o si falla), null. */
+const soon = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), wait(ms).then(() => null)]);
 const idle = (fn) => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 600 }) : setTimeout(fn, 50));
 const isFresh = () => verifiedAt > 0 && Date.now() - verifiedAt < FRESH_MS;
 
@@ -47,13 +51,23 @@ const contentKey = (res) => JSON.stringify([res.status, res.brand, res.ticket ||
 /** Texto que irá en la imagen (sus letras se cargan antes de dibujar: nombres con tildes, ñ, etc.). */
 const imageText = (m) => (m.kind === 'multi' ? [m.brand.company, m.holder && m.holder.name] : [m.brand.company, m.ticket.name, m.ticket.address]).filter(Boolean).join(' ');
 
+/**
+ * Logo o encabezado para el canvas. Como el afiche, con copia local (poster.js): en la siguiente visita no se vuelven
+ * a bajar (un logo puede pesar ~2 MB por el proxy). Nunca falla: null si no hay forma de tenerlo.
+ */
+function canvasImage(url, name) {
+  const legacy = () => import('./ticket-image.js').then((t) => t.loadCanvasImage(url, name, proxiedImage));
+  if (!url) return Promise.resolve(null);
+  if (/^data:/i.test(url)) return legacy();
+  return import('./poster.js').then((p) => p.loadPoster(url, proxiedImageRaw, name)).then((f) => f.im)
+    .catch(legacy).catch(() => null);   // p. ej. SVG: lo carga el método de siempre
+}
+
 function loadImages(brand) {
   const key = brand.logo + '|' + brand.hero;
   if (images && images.key === key) return images;
-  const ticketImage = import('./ticket-image.js');
-  const get = (url, name) => ticketImage.then((t) => t.loadCanvasImage(url, name, proxiedImage));
   let hero = null;   // solo la boleta dibujada (sin afiche) usa el encabezado: no se descarga si no hace falta
-  images = { key, logo: get(brand.logo, 'logo'), get hero() { return hero || (hero = get(brand.hero, 'hero')); } };
+  images = { key, logo: canvasImage(brand.logo, 'logo'), get hero() { return hero || (hero = canvasImage(brand.hero, 'hero')); }, heroIfStarted: () => hero };
   return images;
 }
 
@@ -107,11 +121,38 @@ function buildImage(m) {
 }
 
 /**
+ * Imagen compartible YA, sin esperar descargas: la boleta dibujada (o el talón de varias boletas sin afiche) con
+ * todos los datos, pago y sello; logo y encabezado solo si ya llegaron.
+ */
+function quickJob(m) {
+  const imgs = loadImages(m.brand);
+  return (async () => {
+    if (m.kind === 'multi') {
+      const [st, logo] = await Promise.all([import('./ticket-stub.js'), soon(imgs.logo, 300), soon(fontsFor(m), 300)]);
+      return st.buildPosterTickets(null, m, { logo, theme: m.brand.theme });
+    }
+    const t = await import('./ticket-image.js');
+    const [logo, hero] = await Promise.all([soon(imgs.logo, 300), soon(imgs.heroIfStarted(), 300), soon(t.fontsReady(undefined, imageText(m)), 300)]);
+    return t.buildTicketImage(m, palette(m.brand.theme), { ...(cfg.IMAGE || {}), images: { logo, hero } });
+  })();
+}
+
+/**
  * La imagen se prepara justo después del pintado (sin bloquear la interacción), pero prepare() va YA: desde este
  * momento la imagen anterior (datos viejos) no se puede compartir aunque la nueva tarde.
+ * El botón espera la imagen completa (con afiche) como mucho BUDGET_MS; si tarda más, se comparte ya la boleta con
+ * sus datos y la completa la reemplaza en cuanto llega (share.js → upgrade), sin volver a bloquear el botón.
  */
 function scheduleImage(m) {
-  prepare(new Promise((r) => idle(r)).then(() => buildImage(m)), m);
+  const job = new Promise((r) => idle(r)).then(() => {
+    const best = buildImage(m);
+    return soon(best, BUDGET_MS).then((img) => {
+      if (img) return img;
+      best.then((full) => job.then(() => upgrade(full, m), () => upgrade(full, m)), () => {});
+      return quickJob(m);
+    });
+  });
+  prepare(job, m);
 }
 
 /** Copia guardada en pantalla: se adelantan descargas y fuentes (la imagen saldrá enseguida con los datos frescos). */

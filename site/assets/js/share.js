@@ -77,6 +77,22 @@ export function prepare(promise, model) {
 }
 
 /**
+ * Imagen mejor que llegó después (la del afiche, si tardó en bajar): reemplaza a la que ya se puede compartir sin
+ * bloquear el botón. Solo si sigue siendo de estos mismos datos, no hay otra en preparación y la hoja está cerrada.
+ */
+export function upgrade(image, model) {
+  const sheet = $('shareSheet');
+  if (pending || !current || current.model !== model || (sheet && sheet.open)) {
+    if (image && image.objectUrl) URL.revokeObjectURL(image.objectUrl);
+    return false;
+  }
+  if (current.image.objectUrl) URL.revokeObjectURL(current.image.objectUrl);
+  current = { image, model };
+  paint();
+  return true;
+}
+
+/**
  * Trabajo de imagen resistente: `primary` con tiempo máximo y `retries` reintentos (p. ej. si la red móvil cortó la
  * descarga del afiche); si sigue fallando, `fallback`. Ningún intento queda colgado más de `limit` ms.
  */
